@@ -78,13 +78,14 @@ struct Intro: View {
                 Button {
                     withAnimation(still ? nil : .easeInOut(duration: 0.4)) { page = i }
                 } label: {
-                    RoundedRectangle(cornerRadius: 2)
-                        .fill(i == current ? Color.fg : Color.clear)
-                        .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.fg, lineWidth: Theme.edge))
-                        .frame(width: i == current ? 22 : 8, height: 8)
-                        .padding(.horizontal, 4)
-                        .frame(height: 44)
-                        .contentShape(Rectangle())
+                    Hovering { hover in
+                        RoundedRectangle(cornerRadius: 2)
+                            .fill(i == current ? Color.fg : hover ? Color.dim : Color.clear)
+                            .overlay(RoundedRectangle(cornerRadius: 2).strokeBorder(Color.fg, lineWidth: Theme.edge))
+                            .frame(width: i == current ? 22 : 8, height: 8)
+                            .padding(.horizontal, 4)
+                            .frame(height: 44)
+                    }
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("slide \(i + 1) of \(Slide.all.count)")

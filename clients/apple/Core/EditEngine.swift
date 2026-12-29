@@ -18,6 +18,7 @@ enum EditEngine {
     private static let bulletStart = Rx(#"^(\s*)([-*+] )?"#)
     private static let prefixRx = Rx(#"^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] )?"#)
     private static let indentRx = Rx(#"^[ \t]*"#)
+    private static let openRx = Rx(#"^([ \t]*)(`{3,})[\p{L}\p{N}+#-]*$"#)
     private static let outdentRx = Rx(#"^(\t| {1,4})"#)
 
     static func lineAt(_ v: NSString, _ pos: Int) -> Line {
@@ -38,6 +39,18 @@ enum EditEngine {
         let marker = m.range(at: 2).location != NSNotFound ? "[ ] " : "- [ ] "
         let n = (marker as NSString).length
         return Edit(range: NSRange(location: at, length: 0), insert: marker, selection: NSRange(location: sel.location + n, length: sel.length))
+    }
+
+    // Opening a code block closes it too, unless a fence further down already does.
+    static func fence(_ v: NSString, sel: NSRange) -> Edit? {
+        let l = lineAt(v, sel.location)
+        guard sel.length == 0, sel.location == l.end, let m = openRx.first(l.text) else { return nil }
+        let lines = Markdown.lines(v as String, asIs: false)
+        let at = v.substring(to: l.start).components(separatedBy: "\n").count - 1
+        guard !lines[at].inCode, lines.filter(\.fence).count % 2 == 1 else { return nil }
+        let indent = l.text.substring(with: m.range(at: 1)), ticks = l.text.substring(with: m.range(at: 2))
+        let inside = "\n" + indent
+        return Edit(range: sel, insert: inside + "\n" + indent + ticks, selection: NSRange(location: sel.location + (inside as NSString).length, length: 0))
     }
 
     static func enter(_ v: NSString, sel: NSRange) -> Edit {
@@ -70,6 +83,30 @@ enum EditEngine {
             return Edit(range: NSRange(location: a - o, length: sel.length + o + c), insert: inner, selection: NSRange(location: a - o, length: sel.length))
         }
         return Edit(range: sel, insert: open + inner + close, selection: NSRange(location: a + o, length: sel.length))
+    }
+
+    // Part of a line becomes inline code, whole lines a block. Inside a block its fences go again.
+    static func code(_ v: NSString, sel: NSRange) -> Edit? {
+        let lines = Markdown.lines(v as String, asIs: false)
+        let newline = sel.length > 1 && v.character(at: NSMaxRange(sel) - 1) == 10
+        let a = sel.location, b = NSMaxRange(sel) - (newline ? 1 : 0)
+        func index(_ p: Int) -> Int { v.substring(to: p).components(separatedBy: "\n").count - 1 }
+        func start(_ i: Int) -> Int { lines[..<i].reduce(0) { $0 + ($1.text as NSString).length + 1 } }
+        func text(_ r: Range<Int>) -> String { lines[r].map(\.text).joined(separator: "\n") }
+        let first = index(a), last = index(b)
+        if lines[first].inCode || lines[first].fence {
+            let open = lines[...first].lastIndex { $0.fence && !$0.inCode }!
+            let close = lines[(open + 1)...].firstIndex { $0.fence }
+            let inner = text(open + 1..<(close ?? lines.count)), from = start(open)
+            let range = NSRange(location: from, length: (text(open..<(close.map { $0 + 1 } ?? lines.count)) as NSString).length)
+            let gone = (lines[open].text as NSString).length + 1, end = from + (inner as NSString).length
+            let na = min(max(from, a - gone), end), nb = min(max(na, b - gone), end)
+            return Edit(range: range, insert: inner, selection: NSRange(location: na, length: nb - na))
+        }
+        if lines[first...last].contains(where: \.fence) { return nil }
+        let whole = NSRange(location: start(first), length: (text(first..<last + 1) as NSString).length)
+        if first == last, b > a, b - a < whole.length { return wrap(v, sel: NSRange(location: a, length: b - a), open: "`") }
+        return Edit(range: whole, insert: "```\n" + v.substring(with: whole) + "\n```", selection: NSRange(location: a + 4, length: b - a))
     }
 
     enum Prefix {

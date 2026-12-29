@@ -16,7 +16,7 @@ protocol EditorHost: AnyObject {
 }
 
 enum Format: Hashable {
-    case bold, italic, underline, heading, todo, list
+    case bold, italic, underline, heading, todo, list, code
 }
 
 // The editing rules shared by the Mac and iPhone text views: styling, undo, and the commands.
@@ -129,7 +129,7 @@ final class EditorCore {
         guard let host, host.hasFocus, !styler.plain else { return [] }
         let at = sel.location, line = EditEngine.lineAt(ns, at), index = lineIndex(at)
         let style = Markdown.line(line.text, inCode: keys.indices.contains(index) && keys[index].inCode, asIs: false)
-        var on: Set<Format> = []
+        var on: Set<Format> = inCode() ? [.code] : []
         switch style.kind {
         case .heading: on.insert(.heading)
         case .todo: on.insert(.todo)
@@ -287,14 +287,22 @@ final class EditorCore {
 
     private var sel: NSRange { clamp(host?.selection ?? NSRange(location: 0, length: 0)) }
 
-    func enter() { perform(EditEngine.enter(ns, sel: sel)) }
-    func tab(back: Bool) { perform(EditEngine.tab(ns, sel: sel, back: back)) }
+    func enter() { if !fence() { perform(EditEngine.enter(ns, sel: sel)) } }
+    func tab(back: Bool) { if back || !fence() { perform(EditEngine.tab(ns, sel: sel, back: back)) } }
+
+    func fence() -> Bool {
+        guard !styler.plain, host?.composing == false, let edit = EditEngine.fence(ns, sel: sel) else { return false }
+        perform(edit)
+        return true
+    }
+
     func bold() { perform(EditEngine.wrap(ns, sel: sel, open: "**")) }
     func italic() { perform(EditEngine.wrap(ns, sel: sel, open: "*")) }
     func underline() { perform(EditEngine.wrap(ns, sel: sel, open: "<u>", close: "</u>")) }
     func heading() { perform(EditEngine.prefix(ns, sel: sel, kind: .heading)) }
     func todo() { perform(EditEngine.prefix(ns, sel: sel, kind: .todo)) }
     func list() { perform(EditEngine.prefix(ns, sel: sel, kind: .list)) }
+    func code() { if !styler.plain { perform(EditEngine.code(ns, sel: sel)) } }
     func toggle() { perform(EditEngine.toggleTodo(ns, line: EditEngine.lineAt(ns, sel.location), sel: sel)) }
 
     func insert(_ text: String, in range: NSRange) {
@@ -504,6 +512,7 @@ final class MarkdownTextView: NSTextView, EditorHost, NSTextViewDelegate {
 
     func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange, replacementString: String?) -> Bool {
         core.willChange()
+        if replacementString == " ", range == selectedRange(), core.fence() { return false }
         if let s = replacementString, s.contains("\r") {
             core.insert(s, in: range)
             return false
@@ -1148,6 +1157,7 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
             core.tab(back: false)
             return false
         }
+        if text == " ", range == selectedRange, core.fence() { return false }
         if text.contains("\r") {
             core.insert(text, in: range)
             return false
@@ -1272,6 +1282,7 @@ final class FormatBar: UIView, UIScrollViewDelegate {
         let items: [(String, String, () -> Void)] = [
             ("bold", "bold", { core.bold() }), ("italic", "italic", { core.italic() }), ("underline", "underline", { core.underline() }),
             ("number", "heading", { core.heading() }), ("checkmark.square", "to-do", { core.todo() }), ("list.bullet", "list", { core.list() }),
+            ("chevron.left.forwardslash.chevron.right", "code", { core.code() }),
             ("decrease.indent", "indent less", { core.tab(back: true) }), ("increase.indent", "indent more", { core.tab(back: false) }),
             ("arrow.uturn.backward", "undo", { core.undo() }), ("arrow.uturn.forward", "redo", { core.undo(forward: true) }),
             ("keyboard.chevron.compact.down", "hide keyboard", { [weak view] in view?.resignFirstResponder() }),
@@ -1286,6 +1297,7 @@ final class FormatBar: UIView, UIScrollViewDelegate {
             b.layer.borderWidth = Theme.edge
             b.tag = i
             b.addTarget(self, action: #selector(pressed(_:)), for: .touchUpInside)
+            b.addGestureRecognizer(UIHoverGestureRecognizer(target: self, action: #selector(hovered(_:))))
             b.widthAnchor.constraint(equalToConstant: FormatBar.side).isActive = true
             b.heightAnchor.constraint(equalToConstant: FormatBar.side).isActive = true
             if b !== hide { stack.addArrangedSubview(b) }
@@ -1338,8 +1350,14 @@ final class FormatBar: UIView, UIScrollViewDelegate {
         actions[b.tag]()
     }
 
+    @objc private func hovered(_ g: UIHoverGestureRecognizer) {
+        guard let b = g.view as? UIButton, !b.accessibilityTraits.contains(.selected) else { return }
+        let over = g.state == .began || g.state == .changed
+        UIView.animate(withDuration: 0.12) { b.backgroundColor = over ? Theme.tint : .clear }
+    }
+
     func show(_ on: Set<Format>) {
-        let order: [Format] = [.bold, .italic, .underline, .heading, .todo, .list]
+        let order: [Format] = [.bold, .italic, .underline, .heading, .todo, .list, .code]
         let listed = on.contains(.todo) || on.contains(.list)
         for b in stack.arrangedSubviews[order.count..<order.count + 2] where b.isHidden == listed { b.isHidden = !listed }
         for (i, b) in stack.arrangedSubviews.enumerated() where i < order.count {

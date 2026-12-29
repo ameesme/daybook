@@ -35,17 +35,20 @@ struct BigButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.ui(17, bold: !quiet))
-            .padding(.bottom, 3)
-            .frame(maxWidth: .infinity)
-            .frame(height: quiet ? 36 : 52)
-            .foregroundStyle(quiet || outline ? Color.fg : Color.bg)
-            .background(quiet || outline ? Color.clear : Color.fg)
-            .clipShape(Capsule())
-            .overlay(Capsule().strokeBorder(Color.fg, lineWidth: Theme.edge).opacity(outline ? 1 : 0))
-            .contentShape(Capsule())
-            .opacity(!enabled ? 0.3 : configuration.isPressed ? 0.8 : 1)
+        let clear = quiet || outline
+        Hovering { hover in
+            configuration.label
+                .font(.ui(17, bold: !quiet))
+                .padding(.bottom, 3)
+                .frame(maxWidth: .infinity)
+                .frame(height: quiet ? 36 : 52)
+                .foregroundStyle(clear ? Color.fg : Color.bg)
+                .background(!clear ? Color.fg : hover && enabled ? Color.tint : Color.clear)
+                .clipShape(Capsule())
+                .overlay(Capsule().strokeBorder(Color.fg, lineWidth: Theme.edge).opacity(outline ? 1 : 0))
+                .contentShape(Capsule())
+                .opacity(!enabled ? 0.3 : configuration.isPressed ? 0.7 : hover && !clear ? 0.85 : 1)
+        }
     }
 }
 

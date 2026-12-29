@@ -16,6 +16,7 @@ struct RootView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .barSpace(geo)
         }
         .background(Color.bg.ignoresSafeArea())
         .foregroundStyle(Color.fg)
@@ -27,8 +28,60 @@ struct RootView: View {
     }
 }
 
+// The strip at the side of an iPhone Duo where the system wants the buttons, below the clock.
+private struct BarSpace: Equatable {
+    var edge: HorizontalEdge
+    var width: CGFloat
+    // How much of the page lies before the fold.
+    var half: CGFloat
+}
+
+private extension EnvironmentValues {
+    @Entry var bar: BarSpace?
+}
+
+@available(iOS 27.1, macOS 27.1, *)
+private struct BarFinder: ViewModifier {
+    @Environment(\.toolbarVerticalEdge) private var edge
+    let size: CGSize
+    let insets: EdgeInsets
+
+    private var bar: BarSpace? {
+        guard let edge else { return nil }
+        let width = edge == .leading ? insets.leading : insets.trailing
+        return width >= 48 ? BarSpace(edge: edge, width: width, half: (size.width + insets.leading + insets.trailing) / 2 - insets.leading) : nil
+    }
+
+    func body(content: Content) -> some View { content.environment(\.bar, bar) }
+}
+
+private extension View {
+    @ViewBuilder func barSpace(_ geo: GeometryProxy) -> some View {
+        if #available(iOS 27.1, macOS 27.1, *) { modifier(BarFinder(size: geo.size, insets: geo.safeAreaInsets)) } else { self }
+    }
+
+    func sideRail(_ bar: BarSpace?, wide: Bool, hidden: Bool = false) -> some View {
+        overlay {
+            if let bar {
+                Rail(vertical: wide, strip: true)
+                    .opacity(hidden ? 0 : 1)
+                    .allowsHitTesting(!hidden)
+                    .accessibilityHidden(hidden)
+                    // The system centres its clock and buttons this far off the middle of the strip.
+                    .padding(bar.edge == .leading ? .leading : .trailing, 12)
+                    .frame(width: bar.width)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
+                    .background(Color.bg.ignoresSafeArea(edges: .vertical))
+                    .frame(maxWidth: .infinity, alignment: bar.edge == .leading ? .leading : .trailing)
+                    .ignoresSafeArea(.container, edges: .horizontal)
+            }
+        }
+    }
+}
+
 private struct WideLayout: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.bar) private var bar
     @Environment(\.accessibilityReduceMotion) private var still
     let height: CGFloat
 
@@ -36,16 +89,18 @@ private struct WideLayout: View {
         let side = model.sideShown && model.route != .settings
         let motion = Motion(still: still)
         HStack(spacing: Theme.s) {
-            Rail(vertical: true).background(Color.bg.padding(-Theme.s).ignoresSafeArea()).zIndex(2)
-            if side { SidePane().frame(width: 372).background(Color.bg.ignoresSafeArea()).zIndex(1).transition(motion.edge(.leading)) }
+            if bar == nil { Rail(vertical: true).padding(.bottom, Rail.foot).background(Color.bg.padding(-Theme.s).ignoresSafeArea()).zIndex(2) }
+            // With a fold in the middle the note starts right after it.
+            if side { SidePane().frame(width: bar.map { $0.half - 1.5 * Theme.s } ?? 372).background(Color.bg.ignoresSafeArea()).zIndex(1).transition(motion.edge(.leading)) }
             MainPane(centered: !side, narrow: false)
         }
         #if os(macOS)
         .padding([.horizontal, .bottom], Theme.s)
         #else
-        .padding(Theme.s)
+        .padding([.horizontal, .top], Theme.s)
         #endif
         .animation(Motion.quick, value: side)
+        .sideRail(bar, wide: true)
         .overlay(alignment: .bottom) { ToastHost() }
         .overlay(alignment: .top) {
             ZStack(alignment: .top) {
@@ -63,6 +118,7 @@ private struct WideLayout: View {
 // The book stays alive under an open note in turn, so going back finds the list where it was.
 private struct NarrowLayout: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.bar) private var bar
     @State private var pulled: CGFloat = 0
     @State private var width: CGFloat = 1
 
@@ -105,7 +161,8 @@ private struct NarrowLayout: View {
         .animation(.easeOut(duration: 0.16), value: model.narrowSide)
         .overlay(alignment: .bottom) { ToastHost() }
         .environment(\.margin, Theme.s)
-        .safeAreaInset(edge: .bottom, spacing: 0) { tabs }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if bar == nil { tabs } }
+        .sideRail(bar, wide: false, hidden: model.keyboard)
         .animation(model.keyboard ? Motion.keys : nil, value: model.keyboard)
     }
 
@@ -136,7 +193,7 @@ private struct NarrowLayout: View {
             .accessibilityHidden(model.keyboard)
             .allowsHitTesting(!model.keyboard)
             .padding([.horizontal, .bottom], Theme.s)
-            .background { Color.bg.ignoresSafeArea(edges: .bottom).opacity(model.keyboard ? 0 : 1) }
+            .background { Color.bg.ignoresSafeArea(edges: [.bottom, .horizontal]).opacity(model.keyboard ? 0 : 1) }
     }
 }
 
@@ -209,6 +266,12 @@ private struct TodayIcon: View {
 private struct Rail: View {
     @Environment(AppModel.self) private var model
     let vertical: Bool
+    var strip = false
+    #if os(macOS)
+    static let foot: CGFloat = 0
+    #else
+    static let foot = Theme.s
+    #endif
 
     // On the Mac today is a button of the calendar.
     #if os(macOS)
@@ -261,18 +324,27 @@ private struct Rail: View {
         item("find", on: !vertical && model.finding, action: { model.finding.toggle() }) { Icon(name: "magnifyingglass", size: 20) }
     }
 
+    private var settings: some View {
+        item("settings", on: model.route == .settings, action: {
+            if model.route == .settings {
+                model.leaveSettings()
+            } else {
+                model.go(.settings)
+            }
+        }) { Icon(name: "gearshape", size: 20) }
+    }
+
     var body: some View {
-        if vertical {
+        if strip {
+            VStack(spacing: Theme.s) {
+                if vertical { settings }
+                items
+            }
+        } else if vertical {
             VStack(spacing: Theme.s) {
                 items
                 Spacer(minLength: 0)
-                item("settings", on: model.route == .settings, action: {
-                    if model.route == .settings {
-                        model.leaveSettings()
-                    } else {
-                        model.go(.settings)
-                    }
-                }) { Icon(name: "gearshape", size: 20) }
+                settings
             }
             .frame(width: 48)
         } else {
@@ -308,8 +380,16 @@ private extension View {
         #if os(macOS)
         self
         #else
-        if box { boxed(edge: false) } else { self }
+        if box { background(Color.bg).clipShape(OpenBox()) } else { self }
         #endif
+    }
+}
+
+// Round at the top and open at the bottom, so that a page runs on behind the home bar.
+private struct OpenBox: Shape {
+    func path(in rect: CGRect) -> Path {
+        let long = CGRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height + 200)
+        return UnevenRoundedRectangle(topLeadingRadius: Theme.box, topTrailingRadius: Theme.box).path(in: long)
     }
 }
 
@@ -537,20 +617,21 @@ private struct MonthGrid: View, Equatable {
         return Button {
             model.go(.day(day))
         } label: {
-            VStack(spacing: 3) {
-                Circle()
-                    .fill(today ? Color.fg : Color.clear)
-                    .aspectRatio(1, contentMode: .fit)
-                    .overlay(Circle().strokeBorder(open ? Color.fg : Color.clear, lineWidth: Theme.edge))
-                    .overlay(Text("\(day.d)").font(.ui(18, bold: true)).kerning(-0.5).foregroundStyle(today ? Color.bg : Color.fg))
-                HStack(spacing: 3) {
-                    if mark.note { Circle().fill(Color.fg).frame(width: 5, height: 5) }
-                    if mark.cards { Circle().strokeBorder(Color.fg, lineWidth: 1.5).frame(width: 5, height: 5) }
-                }
-                .frame(height: 5)
+            Hovering { hover in
+                VStack(spacing: 3) {
+                    Circle()
+                        .fill(today ? Color.fg.opacity(hover ? 0.85 : 1) : hover ? Color.tint : Color.clear)
+                        .aspectRatio(1, contentMode: .fit)
+                        .overlay(Circle().strokeBorder(open ? Color.fg : Color.clear, lineWidth: Theme.edge))
+                        .overlay(Text("\(day.d)").font(.ui(18, bold: true)).kerning(-0.5).foregroundStyle(today ? Color.bg : Color.fg))
+                    HStack(spacing: 3) {
+                        if mark.note { Circle().fill(Color.fg).frame(width: 5, height: 5) }
+                        if mark.cards { Circle().strokeBorder(Color.fg, lineWidth: 1.5).frame(width: 5, height: 5) }
+                    }
+                    .frame(height: 5)
             }
             .padding(.bottom, 3)
-            .contentShape(Rectangle())
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel(AppModel.format(day, "EEEE d MMMM"))
@@ -700,7 +781,8 @@ struct FormatStrip: View {
             Icon(name: icon, size: 17)
                 .frame(width: FormatStrip.side, height: FormatStrip.side)
                 .foregroundStyle(on ? Color.bg : Color.fg)
-                .background(on ? Color.fg : Color.clear, in: Circle())
+                .hoverable(on: on)
+                .clipShape(Circle())
                 .overlay(Circle().strokeBorder(Color.fg, lineWidth: Theme.edge))
                 .contentShape(Circle())
         }
@@ -721,6 +803,7 @@ struct FormatStrip: View {
                 button("number", "heading", on: on.contains(.heading)) { $0.heading() }
                 button("checkmark.square", "to-do", on: on.contains(.todo)) { $0.todo() }
                 button("list.bullet", "list", on: on.contains(.list)) { $0.list() }
+                button("chevron.left.forwardslash.chevron.right", "code", on: on.contains(.code)) { $0.code() }
                 if on.contains(.todo) || on.contains(.list) {
                     button("decrease.indent", "indent less (shift tab)") { $0.tab(back: true) }
                     button("increase.indent", "indent more (tab)") { $0.tab(back: false) }
@@ -751,6 +834,10 @@ private struct DayPager: View {
     @State private var place: Int? = 0
     @State private var swiping = false
     @State private var crossed: Int?
+    @State private var edges = EdgeInsets()
+    @State private var swiped = false
+    @State private var seen = 0
+    @State private var width: CGFloat = 0
 
     private static let reach = 400
 
@@ -774,6 +861,16 @@ private struct DayPager: View {
         }
     }
 
+    // A turned or folded screen can leave the pages between days, or on another day than the one that is open.
+    private func align() async {
+        guard !swiping, let at = (-DayPager.reach...DayPager.reach).first(where: { anchor.adding(days: $0) == day }), place != at || seen != at else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { place = nil }
+        await Task.yield()
+        withTransaction(still) { place = at }
+    }
+
     private func settle() {
         guard let at = place else { return }
         let next = anchor.adding(days: at)
@@ -794,6 +891,8 @@ private struct DayPager: View {
                         if abs(n - (place ?? 0)) <= 1 {
                             let date = anchor.adding(days: n)
                             Page(route: .day(date), room: room, centered: centered, narrow: narrow)
+                                .padding(.leading, edges.leading)
+                                .padding(.trailing, edges.trailing)
                                 .accessibilityHidden(date != day)
                         }
                     }
@@ -812,12 +911,18 @@ private struct DayPager: View {
         .scrollIndicators(.hidden, axes: .horizontal)
         .onScrollPhaseChange { _, now in
             swiping = now == .interacting || now == .decelerating
-            if now == .idle { settle() }
+            if now == .interacting { swiped = true }
+            // Only a swipe turns the day; the pages also come to rest after the screen changed size.
+            if now == .idle, swiped {
+                swiped = false
+                settle()
+            }
         }
         .onScrollGeometryChange(for: Int.self) { scroll in
             let page = scroll.contentSize.width / CGFloat(2 * DayPager.reach + 1)
             return page > 0 ? Int(scroll.visibleRect.midX / page) - DayPager.reach : 0
         } action: { _, now in
+            seen = now
             if swiping {
                 crossed = now
                 model.leaning = anchor.adding(days: now)
@@ -827,7 +932,9 @@ private struct DayPager: View {
 
     var body: some View {
         ZStack {
+            // Paging steps by the whole width, so the pages must be that wide too: past the notch of a phone on its side.
             pages
+                .ignoresSafeArea(.container, edges: .horizontal)
                 .id(anchor)
                 .transition(.asymmetric(insertion: Motion(still: still).slide(x: model.forward ? 12 : -12), removal: .opacity.animation(.linear(duration: 0.05))))
         }
@@ -838,8 +945,12 @@ private struct DayPager: View {
             follow(next)
         }
         .onDisappear { model.leaning = nil }
-        // A turned screen may leave the pages on another day than the one that is open.
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in follow(day) }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        .task(id: width) {
+            try? await Task.sleep(for: .milliseconds(50))
+            if !Task.isCancelled { await align() }
+        }
+        .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { edges = $0 }
     }
 }
 #endif
@@ -1253,14 +1364,15 @@ private struct FindView: View {
                                     model.forget(path)
                                     refresh()
                                 } label: {
-                                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).opacity(0.6).frame(width: 40, height: 40).contentShape(Rectangle())
+                                    Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).opacity(0.6).frame(width: 32, height: 32)
+                                        .hoverable().clipShape(Circle()).frame(width: 40, height: 40).contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("remove from history")
                             }
                         }
                         .foregroundStyle(i == index ? Color.bg : Color.fg)
-                        .background(i == index ? Color.fg : Color.clear)
+                        .hoverable(on: i == index)
                         .clipShape(RoundedRectangle(cornerRadius: Theme.box))
                     }
                 }

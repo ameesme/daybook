@@ -129,6 +129,35 @@ final class EditTests: XCTestCase {
         XCTAssertEqual(run("\tx", at(2)) { EditEngine.enter($0, sel: $1) }.0, "\tx\n\t")
     }
 
+    func testFence() {
+        func typed(_ text: String, _ n: Int) -> (String, NSRange) { run(text, at(n)) { EditEngine.fence($0, sel: $1) } }
+        XCTAssertEqual(typed("```", 3).0, "```\n\n```")
+        XCTAssertEqual(typed("```", 3).1, at(4))
+        XCTAssertEqual(typed("a\n```swift\nb", 10).0, "a\n```swift\n\n```\nb")
+        XCTAssertEqual(typed("  ```", 5).0, "  ```\n  \n  ```")
+        XCTAssertEqual(typed("  ```", 5).1, at(8))
+        XCTAssertEqual(typed("```\n\n```\nx\n```", 3).0, "```\n\n```\n\n```\nx\n```", "a block further down is not the end of this one")
+        for (same, n) in [("```\na\n```", 9), ("```\na\n```", 3), ("``", 2), ("```", 2), ("a ```", 5), ("```a b", 6)] {
+            XCTAssertEqual(typed(same, n).0, same)
+        }
+    }
+
+    func testCode() {
+        func code(_ text: String, _ a: Int, _ n: Int = 0) -> (String, NSRange) { run(text, NSRange(location: a, length: n)) { EditEngine.code($0, sel: $1) } }
+        XCTAssertEqual(code("", 0).0, "```\n\n```")
+        XCTAssertEqual(code("", 0).1, at(4))
+        XCTAssertEqual(code("a\nlet b\nc", 4).0, "a\n```\nlet b\n```\nc")
+        XCTAssertEqual(code("a\nlet b\nc", 4).1, at(8))
+        XCTAssertEqual(code("a\nb\nc", 0, 4).0, "```\na\nb\n```\nc", "a selection up to the next line leaves that line out")
+        XCTAssertEqual(code("a word b", 2, 4).0, "a `word` b")
+        XCTAssertEqual(code("a `word` b", 3, 4).0, "a word b")
+        XCTAssertEqual(code("x\n```js\na\nb\n```\ny", 10).0, "x\na\nb\ny")
+        XCTAssertEqual(code("x\n```js\na\nb\n```\ny", 10).1, at(4))
+        XCTAssertEqual(code("```\n\n```", 0).0, "")
+        XCTAssertEqual(code("```\na", 5).0, "a", "a block not closed yet")
+        XCTAssertEqual(code("a\n```\nb\n```", 0, 8).0, "a\n```\nb\n```", "no block around a block")
+    }
+
     func testWrapAndPrefix() {
         let bold = run("a word b", NSRange(location: 2, length: 4)) { EditEngine.wrap($0, sel: $1, open: "**") }
         XCTAssertEqual(bold.0, "a **word** b")

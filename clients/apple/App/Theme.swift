@@ -263,6 +263,26 @@ extension View {
     func topped<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View { modifier(Topped(bar: bar)) }
 }
 
+// Tells its content whether a pointer is over it. Touches never count.
+struct Hovering<Content: View>: View {
+    @ViewBuilder let content: (Bool) -> Content
+    @State private var hover = false
+
+    var body: some View {
+        content(hover)
+            .contentShape(Rectangle())
+            .animation(.easeOut(duration: 0.12), value: hover)
+            .onHover { hover = $0 }
+    }
+}
+
+extension View {
+    // The background of a button or row: solid when it is on, a light tint under the pointer.
+    func hoverable(on: Bool = false, off: Bool = false) -> some View {
+        Hovering { hover in background(on ? Color.fg : hover && !off ? Color.tint : Color.clear) }
+    }
+}
+
 struct PillStyle: ButtonStyle {
     var ghost = false
     var icon = false
@@ -289,7 +309,8 @@ struct PillStyle: ButtonStyle {
                 .background(filled ? Color.fg : hover || configuration.isPressed ? Color.tint : Color.clear)
                 .clipShape(Capsule())
                 .contentShape(Capsule())
-                .opacity(configuration.isPressed && filled ? 0.8 : 1)
+                .opacity(!filled ? 1 : configuration.isPressed ? 0.7 : hover && !style.on ? 0.85 : 1)
+                .animation(.easeOut(duration: 0.12), value: hover)
                 .animation(.easeOut(duration: 0.15), value: style.on)
                 .onHover { hover = $0 }
         }

@@ -301,6 +301,17 @@ function toggleTodo(l, a, b) {
   change(at, at, marker, a + marker.length, b + marker.length);
 }
 
+// Opening a code block closes it too, unless a fence further down already does.
+function fence() {
+  const a = sel[0], l = lineAt(a), m = /^([ \t]*)(`{3,})[\p{L}\p{N}+#-]*$/u.exec(l.text);
+  if (!m || a !== sel[1] || a !== l.end) return false;
+  const ls = parse(value);
+  if (ls[value.slice(0, l.start).split('\n').length - 1].code || ls.filter((x) => x.fence).length % 2 === 0) return false;
+  const inside = '\n' + m[1];
+  change(a, a, inside + '\n' + m[1] + m[2], a + inside.length, a + inside.length);
+  return true;
+}
+
 // Enter continues a list, ends it on an empty item, and keeps the indent.
 function enter() {
   const a = Math.min(...sel), b = Math.max(...sel), l = lineAt(a);
@@ -334,6 +345,31 @@ function prefix(kind) {
   change(at, at + old.length, next, Math.max(at, sel[0] + d), Math.max(at, sel[1] + d));
 }
 
+// code makes part of a line inline code and whole lines a block. Inside a block it takes the fences off again.
+function code() {
+  const a = Math.min(...sel), top = Math.max(...sel), b = top - (top - a > 1 && value[top - 1] === '\n' ? 1 : 0);
+  const ls = parse(value), index = (p) => value.slice(0, p).split('\n').length - 1;
+  const start = (i) => ls.slice(0, i).reduce((n, l) => n + l.text.length + 1, 0);
+  const text = (i, j) => ls.slice(i, j).map((l) => l.text).join('\n');
+  const first = index(a), last = index(b);
+  if (ls[first].code || ls[first].fence) {
+    let open = first;
+    while (!ls[open].fence || ls[open].code) open--;
+    let close = ls.findIndex((l, i) => i > open && l.fence);
+    if (close < 0) close = ls.length;
+    const inner = text(open + 1, close), from = start(open), gone = ls[open].text.length + 1;
+    const at = (p) => Math.min(Math.max(from, p - gone), from + inner.length);
+    return change(from, from + text(open, close + 1).length, inner, at(a), at(b));
+  }
+  if (ls.slice(first, last + 1).some((l) => l.fence)) return;
+  const from = start(first), whole = text(first, last + 1);
+  if (first === last && b > a && b - a < whole.length) {
+    sel = [a, b];
+    return wrap('`');
+  }
+  change(from, from + whole.length, '```\n' + whole + '\n```', a + 4, b + 4);
+}
+
 const commands = {
   bold: () => wrap('**'),
   italic: () => wrap('*'),
@@ -341,6 +377,7 @@ const commands = {
   heading: () => prefix('heading'),
   todo: () => prefix('todo'),
   list: () => prefix('list'),
+  code,
   undo: () => undoStep(false),
   redo: () => undoStep(true),
 };
@@ -416,7 +453,10 @@ ed.addEventListener('beforeinput', (e) => {
   if (t === 'insertParagraph' || t === 'insertLineBreak') {
     e.preventDefault();
     sel = getSel() ?? sel;
-    enter();
+    if (!fence()) enter();
+  } else if (t === 'insertText' && e.data === ' ' && !composing) {
+    sel = getSel() ?? sel;
+    if (fence()) e.preventDefault();
   } else if (t === 'historyUndo' || t === 'historyRedo') {
     e.preventDefault();
     undoStep(t === 'historyRedo');
@@ -455,6 +495,7 @@ ed.addEventListener('keydown', (e) => {
     commands[{ b: 'bold', i: 'italic', u: 'underline' }[key]]();
   } else if (key === 'tab' && !mod && !e.altKey) {
     e.preventDefault();
+    if (!e.shiftKey && fence()) return;
     const first = lineAt(a), last = lineAt(b), block = value.slice(first.start, last.end);
     const next = block.split('\n').map((l) => (e.shiftKey ? l.replace(/^(\t| {1,4})/, '') : '\t' + l)).join('\n');
     const d0 = next.split('\n')[0].length - block.split('\n')[0].length, d = next.length - block.length;

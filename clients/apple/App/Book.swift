@@ -243,7 +243,7 @@ struct BookPane: View {
         } label: {
             label(row)
                 .foregroundStyle(open ? Color.bg : Color.fg)
-                .background(open ? Color.fg : Color.clear)
+                .hoverable(on: open, off: drag.up)
                 .clipShape(Capsule())
                 .overlay(RoundedRectangle(cornerRadius: Theme.s).strokeBorder(aimed ? Color.fg : Color.clear, lineWidth: Theme.edge))
                 .contentShape(Capsule())

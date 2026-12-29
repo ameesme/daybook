@@ -225,6 +225,73 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue((app.textViews.firstMatch.value as? String ?? "").contains("from the phone"), "with the note as it was")
     }
 
+    func testXDaysStayPutSideways() {
+        app.launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 15))
+        app.buttons["today"].firstMatch.tap()
+        var shownDay = ""
+        func left() -> CGFloat {
+            let all = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "\u{b7} week")).allElementsBoundByIndex
+            let shown = all.filter { app.windows.firstMatch.frame.contains($0.frame) }
+            XCTAssertEqual(shown.count, 1, "one day in view: \(all)")
+            shownDay = shown.first?.label ?? ""
+            return shown.first?.frame.minX ?? -1
+        }
+        sleep(1)
+        let upright = left()
+        XCUIDevice.shared.orientation = .landscapeLeft
+        defer { XCUIDevice.shared.orientation = .portrait }
+        sleep(2)
+        let first = left()
+        shot("13-sideways")
+        for n in 1...3 {
+            app.swipeRight()
+            sleep(1)
+            XCTAssertEqual(left(), first, accuracy: 1, "day \(n) back")
+        }
+        shot("13b-sideways-swiped")
+        XCUIDevice.shared.orientation = .landscapeRight
+        sleep(2)
+        shot("13c-other-side")
+        app.swipeLeft()
+        sleep(1)
+        XCTAssertEqual(left(), first, accuracy: 1, "the other way round")
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
+        XCTAssertEqual(left(), upright, accuracy: 1, "upright again")
+        let day = shownDay
+        for way in [UIDeviceOrientation.landscapeLeft, .portrait, .landscapeRight, .landscapeLeft, .portrait] {
+            XCUIDevice.shared.orientation = way
+            sleep(2)
+            _ = left()
+            XCTAssertEqual(shownDay, day, "turning the phone keeps the day")
+        }
+        shot("13d-upright")
+    }
+
+    func testXCodeBlocks() {
+        app.launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 15))
+        if !app.buttons["kickstarter"].firstMatch.exists { app.buttons["book"].tap() }
+        sleep(1)
+        app.buttons["kickstarter"].firstMatch.tap()
+        sleep(1)
+        let note = app.textViews.firstMatch, code = app.buttons["code"]
+        func text() -> String { note.value as? String ?? "" }
+        note.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 1)).withOffset(CGVector(dx: 0, dy: -8)).tap()
+        sleep(1)
+        for (key, word) in [(" ", "space"), ("\n", "enter"), ("\t", "tab")] {
+            note.typeText("\n```" + key + word)
+            XCTAssertTrue(text().hasSuffix("\n```\n\(word)\n```"), text())
+            if key == " " { shot("12-code") }
+            guard code.exists else { continue }
+            XCTAssertTrue(code.isSelected)
+            code.tap()
+            XCTAssertTrue(text().hasSuffix("\n" + word), text())
+            XCTAssertFalse(code.isSelected)
+        }
+    }
+
     func testXLongNotesReachTheirEnd() {
         app.launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 15))
