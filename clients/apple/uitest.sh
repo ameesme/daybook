@@ -4,6 +4,7 @@ set -e
 here=$(cd "$(dirname "$0")" && pwd)
 bin="$here/../../daybook"
 sim="${SIM:-iPhone 17 Pro Max}"
+id=$(xcrun simctl list devices available | grep -F "    $sim (" | grep -oE '[0-9A-F-]{36}' | tail -1)
 work=$(mktemp -d)
 day=$(date +%Y-%m-%d)
 dir="$work/notes/daily/$(date +%Y)/$day"
@@ -23,14 +24,14 @@ key=$(head -c 32 /dev/urandom | base64 | tr '+/' '-_' | tr -d '=')
 curl -fsS -o /dev/null -H 'Content-Type: application/json' -d "{\"code\":\"$old\",\"name\":\"old-laptop\",\"kind\":\"device\",\"key\":\"$key\"}" http://127.0.0.1:8760/api/v1/pair
 "$bin" revoke old-laptop --dir "$work/notes" > /dev/null
 code=$("$bin" code --dir "$work/notes")
-xcrun simctl boot "$sim" 2>/dev/null || true
-xcrun simctl bootstatus "$sim" -b > /dev/null
-xcrun simctl uninstall "$sim" me.amees.daybook 2>/dev/null || true
-xcrun simctl keychain "$sim" reset
+xcrun simctl boot "$id" 2>/dev/null || true
+xcrun simctl bootstatus "$id" -b > /dev/null
+xcrun simctl uninstall "$id" me.amees.daybook 2>/dev/null || true
+xcrun simctl keychain "$id" reset
 cd "$here"
 xcodegen generate > /dev/null
 TEST_RUNNER_DAYBOOK_LOOK="$LOOK" TEST_RUNNER_SHOTS="$work/shots" TEST_RUNNER_DAYBOOK_PAIR="http://127.0.0.1:8760 $code sim-iphone" \
-  xcodebuild test -project daybook.xcodeproj -scheme daybook -destination "platform=iOS Simulator,name=$sim" -derivedDataPath build $(for t in $ONLY; do printf -- '-only-testing:daybookUITests/FlowTests/%s ' "$t"; done) 2>&1 \
+  xcodebuild test -project daybook.xcodeproj -scheme daybook -destination "platform=iOS Simulator,id=$id" -derivedDataPath build $(for t in $ONLY; do printf -- '-only-testing:daybookUITests/FlowTests/%s ' "$t"; done) 2>&1 \
   | grep -E "error:|passed|failed|\*\* TEST" || true
 "$bin" verify --dir "$work/notes"
 if [ -e "$dir/hermes.md" ]; then echo "deleted card on the server: STILL THERE"; else echo "deleted card on the server: gone"; fi
