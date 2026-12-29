@@ -4,10 +4,11 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
+        let ready = model.ready, welcoming = model.welcoming
         GeometryReader { geo in
             let narrow = geo.size.width <= 820
             Group {
-                if !model.ready || model.welcoming {
+                if !ready || welcoming {
                     Onboarding()
                 } else if narrow {
                     NarrowLayout()
