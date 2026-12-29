@@ -1,5 +1,5 @@
 name: daybook
-version: "1.0.0"
+version: "1.0.1"
 slug: daybook
 description: Daily notes as plain Markdown files, synced to all your devices
 arch:
