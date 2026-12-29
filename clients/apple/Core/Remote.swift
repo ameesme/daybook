@@ -26,6 +26,13 @@ final class Switch: @unchecked Sendable {
 
     var isOff: Bool { lock.withLock { flipped } }
     func off() { lock.withLock { flipped = true } }
+    // Only the first one to flip it hears yes.
+    func flip() -> Bool {
+        lock.withLock {
+            defer { flipped = true }
+            return !flipped
+        }
+    }
 }
 
 extension API: Remote {}

@@ -128,6 +128,14 @@ final class Doc: Identifiable {
         later()
     }
 
+    // A change that was not typed: the editor takes it over.
+    func replace(_ next: String) {
+        if next == text { return }
+        edited(next)
+        version += 1
+        editor?.sync()
+    }
+
     func save() {
         saving?.cancel()
         guard dirty, !binary, let url else { return }
@@ -449,6 +457,9 @@ final class AppModel {
 
     private func changed(_ paths: [String]) {
         for path in paths { docs[path]?.reloadIfChanged() }
+        #if os(iOS)
+        if paths.contains(where: { $0.hasPrefix("daily/") }) { glance() }
+        #endif
     }
 
     private func poll() {
@@ -505,6 +516,9 @@ final class AppModel {
             if titles[path] != title { titles[path] = title }
         }
         if let path = doc.path, files[path] == nil, binned?.doc !== doc { files[path] = Int64(doc.text.utf8.count) }
+        #if os(iOS)
+        if doc.path?.hasPrefix("daily/") == true { glance() }
+        #endif
         guard let syncer, !doc.outside else { return }
         pending = true
         Task {
@@ -942,6 +956,9 @@ final class AppModel {
         var all = all
         if let item = binned, !item.fresh, let path = item.doc.path { all[path] = nil }
         files = all
+        #if os(iOS)
+        glance()
+        #endif
     }
 
     // MARK: pairing

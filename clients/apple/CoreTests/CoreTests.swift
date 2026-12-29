@@ -395,3 +395,42 @@ final class SyncTests: XCTestCase {
         }
     }
 }
+
+final class TodosTests: XCTestCase {
+    private let note = "# day\n- [ ] milk\n- [x] bread\n```\n- [ ] code\n```\n  - [ ] milk\n"
+
+    func testList() {
+        XCTAssertEqual(Todos.list(note, path: "a").map(\.text), ["milk", "bread", "milk"])
+        XCTAssertEqual(Todos.list(note, path: "a").map(\.done), [false, true, false])
+    }
+
+    func testSet() {
+        let items = Todos.list(note, path: "a")
+        XCTAssertEqual(Todos.set(note, items[2], done: true), note.replacingOccurrences(of: "  - [ ] milk", with: "  - [x] milk"))
+        XCTAssertEqual(Todos.set(note, items[1], done: true), note)
+        let moved = "- [ ] eggs\n" + note
+        XCTAssertEqual(Todos.set(moved, items[1], done: false), moved.replacingOccurrences(of: "[x] bread", with: "[ ] bread"))
+        XCTAssertNil(Todos.set("- [ ] eggs", items[0], done: true))
+    }
+
+    func testAdd() {
+        XCTAssertEqual(Todos.add("milk", to: "", task: true), "- [ ] milk\n")
+        XCTAssertEqual(Todos.add("eggs", to: "- [ ] milk\n\n", task: true), "- [ ] milk\n- [ ] eggs\n")
+        XCTAssertEqual(Todos.add("eggs", to: "# day", task: true), "# day\n\n- [ ] eggs\n")
+        XCTAssertEqual(Todos.add("rain\nall day", to: "- [ ] milk", task: false), "- [ ] milk\n\nrain all day\n")
+        XCTAssertEqual(Todos.add("eggs", to: "```\nlet a", task: true), "```\nlet a\n```\n\n- [ ] eggs\n")
+        XCTAssertEqual(Todos.add(" \n", to: "a", task: true), "a")
+    }
+
+    func testPlain() {
+        func plain(_ s: String) -> String { TodoItem(path: "", nth: 0, text: s, done: false).plain }
+        XCTAssertEqual(plain("book the *ferry* for **saturday**"), "book the ferry for saturday")
+        XCTAssertEqual(plain("read `a*b*c` and [this](https://a.b)"), "read a*b*c and this")
+        XCTAssertEqual(plain("2 * 3 eggs"), "2 * 3 eggs")
+    }
+
+    func testDayOrder() {
+        let day = Day(y: 2026, m: 12, d: 29), dir = day.dir
+        XCTAssertEqual(Todos.paths(of: day, in: [dir + "a.md", dir + "note.md", dir + "x/b.md", dir + "p.png", "book/a.md"]), [dir + "note.md", dir + "a.md"])
+    }
+}

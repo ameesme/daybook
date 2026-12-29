@@ -67,6 +67,7 @@ struct DaybookCommands: Commands {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         AppModel.shared.listen()
+        Wrist.shared.start()
         #if DEBUG
         CloudProbe.start()
         #endif

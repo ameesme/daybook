@@ -4,13 +4,14 @@ options:
   deploymentTarget:
     macOS: "14.0"
     iOS: "18.0"
+    watchOS: "11.0"
   createIntermediateGroups: true
 settings:
   base:
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: LD5Z3FL7JH
-    MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "22"
+    MARKETING_VERSION: "1.1"
+    CURRENT_PROJECT_VERSION: "23"
 targets:
   daybook:
     type: application
@@ -19,10 +20,16 @@ targets:
     sources:
       - path: Core
       - path: App
+      - path: Glance
       - path: Resources
         excludes:
           - "*.plist"
           - "*.entitlements"
+    dependencies:
+      - target: daybookWidgets
+        destinationFilters: [iOS]
+      - target: daybookWatch
+        destinationFilters: [iOS]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.amees.daybook
@@ -39,6 +46,72 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_HARDENED_RUNTIME: YES
         TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+  daybookWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Core/Todos.swift
+      - path: Core/Glance.swift
+      - path: Core/Markdown.swift
+      - path: Core/Syntax.swift
+      - path: Core/Paths.swift
+      - path: Resources/Assets.xcassets
+      - path: Glance
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.amees.daybook.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Resources/Info-widgets.plist
+        INFOPLIST_KEY_CFBundleDisplayName: daybook
+        CODE_SIGN_ENTITLEMENTS: Resources/widgets.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET"
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+  daybookWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: Core
+      - path: Watch
+      - path: Resources/Assets.xcassets
+    dependencies:
+      - target: daybookWatchWidgets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.amees.daybook.watchkitapp
+        PRODUCT_NAME: daybook-watch
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Resources/Info-watch.plist
+        INFOPLIST_KEY_CFBundleDisplayName: daybook
+        CODE_SIGN_ENTITLEMENTS: Resources/watch.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+  daybookWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: Widgets
+      - path: Core/Todos.swift
+      - path: Core/Glance.swift
+      - path: Core/Markdown.swift
+      - path: Core/Syntax.swift
+      - path: Core/Paths.swift
+      - path: Resources/Assets.xcassets
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: me.amees.daybook.watchkitapp.widgets
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_FILE: Resources/Info-widgets.plist
+        INFOPLIST_KEY_CFBundleDisplayName: daybook
+        CODE_SIGN_ENTITLEMENTS: Resources/widgets.entitlements
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) WIDGET"
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
         CODE_SIGN_STYLE: Automatic
   daybookUITests:
     type: bundle.ui-testing
