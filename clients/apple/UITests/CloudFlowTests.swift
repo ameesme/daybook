@@ -1,0 +1,70 @@
+import XCTest
+
+// The iCloud way in. Skipped unless CLOUD_SHOTS is set, because it needs a phone that is not paired: see uicloud.sh.
+final class CloudFlowTests: XCTestCase {
+    private let app = XCUIApplication()
+
+    private func shot(_ name: String) {
+        guard let shots = ProcessInfo.processInfo.environment["CLOUD_SHOTS"] else { return }
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: shots + "/" + name + ".png"))
+    }
+
+    override func setUpWithError() throws {
+        try XCTSkipIf((ProcessInfo.processInfo.environment["CLOUD_SHOTS"] ?? "").isEmpty)
+    }
+
+    private func pickICloud() {
+        app.launch()
+        XCTAssertTrue(app.buttons["get started"].waitForExistence(timeout: 15))
+        app.buttons["get started"].tap()
+        XCTAssertTrue(app.buttons["continue with iCloud"].waitForExistence(timeout: 5))
+        sleep(1)
+        shot("1-cards")
+        app.buttons["continue with iCloud"].tap()
+    }
+
+    func testAWithoutAnAccount() {
+        pickICloud()
+        XCTAssertTrue(app.buttons["try again"].waitForExistence(timeout: 20))
+        sleep(1)
+        shot("2-signed-out")
+        app.buttons["back"].tap()
+        XCTAssertTrue(app.buttons["continue with self hosted"].waitForExistence(timeout: 5))
+        sleep(1)
+        app.swipeRight()
+        XCTAssertTrue(app.buttons["get started"].waitForExistence(timeout: 5), "dragging goes back a screen")
+        sleep(1)
+        app.buttons["get started"].tap()
+        XCTAssertTrue(app.buttons["continue with iCloud"].waitForExistence(timeout: 5), "and the way on is still there")
+    }
+
+    func testBTheWholeWay() {
+        app.launchEnvironment["DAYBOOK_CLOUD"] = "memory"
+        pickICloud()
+        XCTAssertTrue(app.buttons["open today"].waitForExistence(timeout: 10))
+        sleep(1)
+        shot("3-ready")
+        app.buttons["open today"].tap()
+        let note = app.textViews.firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        note.tap()
+        note.typeText("- written with iCloud")
+        app.buttons["hide keyboard"].tap()
+        XCTAssertTrue(app.staticTexts["saving"].waitForNonExistence(timeout: 10))
+        shot("4-today")
+        app.buttons["find"].firstMatch.tap()
+        XCTAssertTrue(app.textFields.firstMatch.waitForExistence(timeout: 5))
+        app.textFields.firstMatch.typeText("settings\n")
+        XCTAssertTrue(app.staticTexts["iCloud"].waitForExistence(timeout: 5))
+        sleep(2)
+        shot("5-settings")
+        XCTAssertTrue(app.staticTexts["online"].exists)
+        XCTAssertFalse(app.staticTexts["devices"].exists)
+        app.buttons["stop"].tap()
+        XCTAssertTrue(app.buttons["stop syncing"].firstMatch.waitForExistence(timeout: 5))
+        sleep(1)
+        shot("6-stop")
+        app.buttons["stop syncing"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["get started"].waitForExistence(timeout: 10))
+    }
+}

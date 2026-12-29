@@ -1,0 +1,24 @@
+name: daybook
+version: "1.0.0"
+slug: daybook
+description: Daily notes as plain Markdown files, synced to all your devices
+arch:
+  - amd64
+  - aarch64
+init: false
+ingress: true
+ingress_port: 8750
+panel_title: daybook
+panel_icon: mdi:notebook-outline
+ports:
+  8750/tcp: 8750
+ports_description:
+  8750/tcp: For the Mac and iPhone apps, agents and the daybook command
+map:
+  - type: share
+    read_only: false
+options:
+  vault: /share/daybook
+schema:
+  vault: str
+  timezone: str?

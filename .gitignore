@@ -1,0 +1,7 @@
+/daybook
+/notes/
+/dist/
+/homeassistant/daybook/daybook-linux-*
+.DS_Store
+__pycache__/
+/design/

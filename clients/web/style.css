@@ -1,0 +1,252 @@
+/* Three radii, one spacing step. Boxes that hold things get --box, every
+   control you press is a pill, small marks get --mark. Gaps are one step,
+   padding is two. */
+:root {
+  --bg: #ddd; --fg: #000; --dim: #0008; --faint: #0002; --tint: #00000012; --mark-bg: #0000002b;
+  --keyword: #7a1fa2; --key: #0f4a94; --string: #1f5a1a; --number: #8a3a00;
+  --box: 12px; --pill: 99px; --mark: 5px;
+  --s: 8px; --p: 16px; --ctl: 32px; --col: 720px;
+  --edge: 1.5px solid var(--fg);
+  --ui: "PP Neue Montreal", "Neue Montreal", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "DejaVu Sans Mono", monospace;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #1a1a1a; --fg: #ddd; --dim: #ddd9; --faint: #ddd3; --tint: #dddddd14; --mark-bg: #dddddd33; --keyword: #c9a0f0; --key: #8ab8f5; --string: #9fce8a; --number: #f0b070; }
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; padding: var(--s); display: grid; gap: var(--s); grid-template-columns: 48px 372px minmax(0, 1fr);
+  height: 100dvh; overflow: hidden; color: var(--fg); font: 15px/1.35 var(--ui); letter-spacing: -.012em;
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2, h3, p, ul { margin: 0; padding: 0; }
+h2 { font-size: 26px; line-height: var(--ctl); letter-spacing: -.03em; }
+h3 { font-size: 15px; line-height: var(--ctl); margin-top: var(--p); }
+ul { list-style: none; }
+a { color: inherit; text-decoration: none; }
+.grow { flex: 1; min-width: 0; }
+[hidden] { display: none !important; }
+svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Controls: one height. Their text is centred by its own shape, from the top
+   of the capitals to the baseline, not by the empty room a font keeps for
+   accents and descenders. */
+button, input { font: inherit; letter-spacing: inherit; color: inherit; }
+button, .pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s); flex: none;
+  height: var(--ctl); padding: 0 var(--p); border: 0; border-radius: var(--pill);
+  background: var(--fg); color: var(--bg); font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer;
+}
+button > span, .pill > span { display: block; text-box: trim-both cap alphabetic; }
+button.ghost { background: none; color: var(--fg); padding: 0 12px; }
+button.ghost:hover, #rail button:hover { background: var(--tint); }
+button.icon { width: var(--ctl); padding: 0; }
+.pill { height: 24px; padding: 0 10px; font-size: 13px; cursor: inherit; }
+a.pill { cursor: pointer; }
+
+#side, main, #drawer { background: var(--bg); min-height: 0; }
+#drawer { border: var(--edge); border-radius: var(--box); }
+/* A heading stays put, and what scrolls away under it shows through as a blur in the colour of the page. */
+#side header, #scroll > header { position: sticky; z-index: 2; background: color-mix(in srgb, var(--bg) 82%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); }
+#side, #drawer { padding: var(--p); overflow-y: auto; }
+#side { overflow-x: hidden; isolation: isolate; }
+#side header { top: calc(-1 * var(--p)); margin: calc(-1 * var(--p)) calc(-1 * var(--p)) 0; padding: var(--p) var(--p) var(--s); }
+header, .head { display: flex; align-items: center; gap: var(--s); min-height: var(--ctl); }
+
+#rail { display: flex; flex-direction: column; gap: var(--s); }
+#rail button { width: 48px; height: 48px; padding: 0; background: none; color: var(--fg); }
+#rail button.on { background: var(--fg); color: var(--bg); }
+#rail svg { width: 22px; height: 22px; }
+.date { display: grid; place-items: center; width: 24px; height: 24px; border: 1.8px solid currentColor; border-radius: 7px; font-size: 12px; font-weight: 700; line-height: 1; letter-spacing: -.02em; }
+
+/* Calendar: week number, then seven days. Everything sits in the middle of its cell. */
+#side:has(#calendar:not([hidden])) { scroll-snap-type: y mandatory; scroll-padding-top: calc(var(--p) + var(--ctl) + var(--s)); }
+#months .days { scroll-snap-align: start; scroll-snap-stop: always; scroll-margin-top: var(--s); display: grid; grid-template-columns: 24px repeat(7, 1fr); gap: 2px; margin-top: var(--s); }
+#months span { display: grid; place-items: center; min-height: 24px; font-size: 11px; line-height: 1; color: var(--dim); }
+#months span.wk { padding-bottom: 11px; }
+/* The number sits in the middle of its circle; what was written that day goes under it. */
+#months a { display: grid; justify-items: center; gap: 3px; padding-bottom: 3px; font-size: 18px; line-height: 1; letter-spacing: -.03em; }
+#months a b { display: grid; place-items: center; width: 100%; aspect-ratio: 1; border: 1.5px solid transparent; border-radius: var(--pill); }
+#months a:hover b { background: var(--tint); }
+#months a.today b { background: var(--fg); color: var(--bg); }
+#months a.open b { border-color: var(--fg); }
+#months em { display: flex; justify-content: center; gap: 3px; height: 5px; }
+#months em i { width: 5px; height: 5px; border-radius: var(--pill); background: currentColor; }
+#months em i.ring { background: none; border: 1.5px solid currentColor; }
+
+/* The words line up with the heading, so the pill of an open note reaches past it. */
+#tree { position: relative; margin: 0 -12px; }
+#no-notes { margin: 0 12px; }
+#rows a, #carried { display: flex; align-items: center; gap: var(--s); height: var(--ctl); padding: 0 12px; border-radius: var(--pill); cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#tree span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#tree svg { width: 14px; height: 14px; transition: rotate .1s; }
+#rows a[aria-expanded=true] svg { rotate: 90deg; }
+#tree .folder { font-weight: 700; }
+#rows a.open { background: var(--fg); color: var(--bg); }
+#rows a.held { opacity: .2; }
+#rows a.aimed { border-radius: var(--s); outline: var(--edge); outline-offset: -1.5px; }
+#carried { position: absolute; left: 0; right: 0; z-index: 1; border: var(--edge); border-radius: var(--s); background: var(--bg); scale: 1.01; pointer-events: none; }
+#carried em { margin-left: auto; font-size: 12px; font-style: normal; font-weight: 400; color: var(--dim); white-space: nowrap; }
+body.carrying, body.carrying * { cursor: grabbing !important; }
+@media (hover: hover) { body:not(.carrying) #rows a:not(.open):hover { background: var(--tint); } }
+.empty { color: var(--dim); padding: var(--s) 0; }
+
+main { display: flex; flex-direction: column; }
+#scroll > header { top: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s); padding: var(--p) var(--p) var(--s); }
+#scroll > header > .grow { display: contents; }
+#title { font-size: 40px; line-height: 1.1; letter-spacing: -.035em; overflow-wrap: anywhere; }
+#subtitle { grid-row: 2; color: var(--dim); margin-top: 4px; }
+#status { grid-area: 1 / 2; align-self: center; font-size: 12px; line-height: 1.35; color: var(--dim); white-space: nowrap; }
+#status.saved { animation: fade .4s 1s ease-out forwards; }
+@keyframes fade { to { opacity: 0; } }
+#banner { margin: var(--p) var(--p) 0; padding: var(--s) var(--p); border: var(--edge); border-radius: var(--box); }
+#scroll { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: 40vh; cursor: text; }
+
+/* A day is a stack of cards: yours on top, then one for each agent that wrote. */
+.card { position: relative; max-width: var(--col); padding: var(--p); }
+/* The notes of a day are set apart by a line. */
+#above:not(:empty) + .card, #above .card + .card, #others .card { margin-top: var(--s); }
+#above:not(:empty) + .card::before, #above .card + .card::before, #others .card::before { content: ""; position: absolute; top: calc(-.5 * var(--s)); left: var(--p); right: var(--p); border-top: var(--edge); }
+#add { margin: 0 var(--s); }
+.card .tool { position: absolute; top: var(--s); right: var(--s); }
+.card .md { min-height: 1.6em; }
+.head { min-height: 24px; margin-bottom: var(--s); }
+.head:empty { display: none; }
+
+/* A note, drawn. Each line is an element whose text is exactly the line of
+   Markdown; the Markdown characters (.mk) are only shown on the lines the
+   cursor is on (.on). */
+.md { font: 16px/1.6 var(--ui); letter-spacing: -.008em; white-space: pre-wrap; overflow-wrap: break-word; tab-size: 6; outline: 0; }
+.md.plain { font: 14px/1.6 var(--mono); letter-spacing: 0; tab-size: 4; }
+#text { min-height: 6.4em; caret-color: var(--fg); }
+.md.empty { position: relative; }
+.md.empty::before { content: attr(data-hint); position: absolute; color: var(--dim); pointer-events: none; }
+#text ::selection { background: var(--mark-bg); }
+.line { min-height: 1.6em; }
+.mk { color: var(--dim); font-weight: 400; text-decoration: none; }
+.h { font-weight: 700; letter-spacing: -.025em; }
+.h1 { font-size: 30px; line-height: 1.3; }
+.h2 { font-size: 23px; line-height: 1.35; }
+.h3 { font-size: 18px; line-height: 1.4; }
+.h4, .h5, .h6 { line-height: 1.4; }
+.h:not(:first-child) { padding-top: .5em; }
+.c, .code, .fence { font-family: var(--mono); font-size: .86em; letter-spacing: 0; }
+.c { background: var(--tint); border-radius: var(--mark); padding: 1px 4px; }
+/* A block of code is one surface. Its fences show while the cursor is in it, and are its edges when it is not. */
+.code, .fence { background: var(--tint); padding: 0 var(--s); font-size: 13.76px; line-height: 25.6px; min-height: 25.6px; }
+.fence { color: var(--dim); border-radius: var(--s) var(--s) 0 0; }
+.fence.shut { border-radius: 0 0 var(--s) var(--s); }
+.fence:not(.on) { height: 4px; min-height: 0; overflow: hidden; font-size: 0; line-height: 4px; }
+.md > .code:last-child { border-radius: 0 0 var(--s) var(--s); }
+.line.above { margin-top: var(--s); }
+.line.below { margin-bottom: var(--s); }
+.keyword { color: var(--keyword); }
+.key { color: var(--key); }
+.string { color: var(--string); }
+.number { color: var(--number); }
+.comment { color: var(--dim); }
+.quote { border-left: 3px solid var(--fg); padding-left: var(--p); color: var(--dim); }
+.link, .md u { text-decoration: underline; text-underline-offset: 3px; }
+.line:not(.on) .mk { display: none; }
+.line.done:not(.on) { color: var(--dim); text-decoration: line-through; }
+/* A to-do's Markdown turns into a box, a bullet's into a dot. Both take the
+   same room and sit on the middle of the text beside them. */
+.line:not(.on) .box, .line:not(.on) .dot { display: inline-block; position: relative; top: -1.5px; width: 18px; height: 18px; margin-right: var(--s); vertical-align: middle; font-size: 0; text-indent: 0; }
+/* A long item wraps under its own text, not under the box. */
+.line.li:not(.on) { padding-left: 26px; text-indent: -26px; }
+.line:not(.on) .box { border: var(--edge); border-radius: var(--mark); cursor: pointer; }
+.line.done:not(.on) .box { background: var(--fg); }
+.line.done:not(.on) .box::after { content: ""; position: absolute; inset: 0; background: var(--bg); mask: url(check.svg) center / 12px 12px no-repeat; -webkit-mask: url(check.svg) center / 12px 12px no-repeat; }
+.line:not(.on) .dot::after { content: ""; position: absolute; inset: 0; margin: auto; width: 5px; height: 5px; border-radius: var(--pill); background: var(--fg); }
+
+/* On a phone, a strip of formatting buttons rides on top of the keyboard. */
+#bar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 3; gap: var(--s); padding: var(--s); overflow-x: auto; background: var(--bg); border-top: var(--edge); box-shadow: 0 50vh 0 50vh var(--bg); }
+#bar button { width: 40px; height: 40px; padding: 0; background: none; color: var(--fg); border: var(--edge); font-size: 17px; }
+#bar svg { width: 20px; height: 20px; }
+/* A see-through keyboard shows what is under it: the bar's shadow makes that plain background. */
+@media (pointer: coarse) {
+  body.typing #bar { display: flex; }
+  #keys { display: none; }
+}
+
+/* Devices open as a fourth column, so the note stays in view. */
+body:has(#drawer:not([hidden])) { grid-template-columns: 48px 372px minmax(0, 1fr) 320px; }
+body:not(.side):has(#drawer:not([hidden])) { grid-template-columns: 48px minmax(0, 1fr) 320px; }
+#drawer-body { margin-top: var(--s); }
+#drawer li { display: flex; align-items: center; gap: var(--s); padding: var(--s) 0; border-top: 1px solid var(--faint); }
+#drawer li a { flex: 1; }
+#drawer small, #results small { display: block; font-size: 12px; font-weight: 400; color: var(--dim); }
+#drawer .code-big { font: 700 34px/1 var(--mono); letter-spacing: .04em; margin: var(--p) 0 var(--s); }
+#drawer p { margin: var(--s) 0; }
+code { font: 13px var(--mono); background: var(--tint); padding: 1px 4px; border-radius: var(--mark); }
+
+#toast { position: fixed; left: 50%; bottom: var(--p); translate: -50%; z-index: 4; display: flex; align-items: center; gap: var(--p); max-width: calc(100vw - 2 * var(--p)); padding: var(--s) var(--s) var(--s) var(--p); border: var(--edge); border-radius: var(--pill); background: var(--bg); }
+#toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 820px) { #toast { bottom: calc(48px + 3 * var(--s)); } }
+
+dialog { border: var(--edge); border-radius: var(--box); background: var(--bg); color: var(--fg); padding: var(--p); width: min(560px, calc(100vw - 32px)); }
+dialog::backdrop { background: var(--bg); opacity: .8; }
+#palette { margin-top: 12vh; }
+dialog input { width: 100%; height: 40px; padding: 0 var(--p); border: var(--edge); border-radius: var(--box); background: none; outline: 0; font-size: 17px; }
+dialog form > * + * { margin-top: var(--s); }
+#results { max-height: 50vh; overflow-y: auto; margin-top: var(--s); }
+#results li { display: flex; align-items: center; }
+#results a { display: block; flex: 1; min-width: 0; padding: var(--s) var(--p); border-radius: var(--box); }
+#results li.on a { background: var(--fg); color: var(--bg); }
+#results li.on small { color: inherit; opacity: .7; }
+#keys { margin-top: var(--s); padding: 0 var(--p); font-size: 12px; color: var(--dim); }
+#naming .choice { display: flex; justify-content: flex-end; gap: var(--s); }
+button:disabled { opacity: .3; cursor: default; }
+#pair p { color: var(--dim); }
+#pair-error { color: var(--fg); font-weight: 700; min-height: 1.35em; }
+
+/* The rail button of the pane in view puts the pane away; the note takes the room. */
+body:not(.side) { grid-template-columns: 48px minmax(0, 1fr); }
+body:not(.side) #side { display: none; }
+/* Without the pane the note sits in the middle; its heading fills the width, so nothing shows beside it. */
+body:not(.side) { --out: max(0px, (100% - var(--col)) / 2); }
+body:not(.side) #scroll > header { padding-left: calc(var(--out) + var(--p)); padding-right: calc(var(--out) + var(--p)); }
+body:not(.side) #banner { width: calc(100% - 2 * var(--p)); max-width: calc(var(--col) - 2 * var(--p)); margin-left: auto; margin-right: auto; }
+body:not(.side) .card { margin-left: auto; margin-right: auto; }
+body:not(.side) #add { margin-left: calc(var(--out) + var(--s)); }
+
+main { position: relative; }
+/* A note of the book is the whole page. Only what goes wrong with it is said, in a corner. */
+body.single #scroll > header { position: absolute; top: auto; bottom: var(--s); left: var(--s); padding: 0; background: none; -webkit-backdrop-filter: none; backdrop-filter: none; pointer-events: none; }
+body.single #scroll > header > .grow, body.single #status:is(.saved, .saving, :empty) { display: none; }
+body.single #status { padding: 4px 10px; border: 1px solid var(--faint); border-radius: var(--pill); background: var(--bg); }
+body.single #scroll { padding: 0; }
+body.single #scroll > .card { max-width: none; min-height: 100%; margin: 0; padding: var(--p) var(--p) 40vh; }
+body.single .card > .head, body.single .card > .md { max-width: var(--col); }
+body.single:not(.side) .card > .head, body.single:not(.side) .card > .md { margin-left: auto; margin-right: auto; }
+
+@media (max-width: 820px) {
+  body, body:not(.side) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 48px; }
+  #rail { grid-row: 2; flex-direction: row; justify-content: space-around; }
+  #rail .grow { display: none; }
+  #side { grid-row: 1; grid-column: 1; }
+  main { grid-row: 1; grid-column: 1; }
+  /* What is covered stays laid out, so the book is found where it was left. */
+  body.side main { visibility: hidden; }
+  body:not(.side) #side { display: block; visibility: hidden; }
+  body.peek:not(.side) #side { visibility: visible; }
+  body.peek main { box-shadow: -1.5px 0 0 var(--fg); }
+  main { z-index: 1; }
+  body.side main { z-index: auto; }
+  #title { font-size: 26px; line-height: var(--ctl); letter-spacing: -.03em; }
+  #status { grid-area: 2 / 2; align-self: end; }
+  #go-devices { display: none; }
+  /* Find takes the place of the note, and the tabs stay in reach. */
+  #palette[open] { position: fixed; inset: var(--s) var(--s) calc(48px + 2 * var(--s)); z-index: 2; display: flex; flex-direction: column; width: auto; height: auto; max-width: none; max-height: none; margin: 0; }
+  #results { flex: 1; max-height: none; }
+  body:has(#drawer:not([hidden])) { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 42dvh 48px; }
+  #drawer { grid-row: 2; grid-column: 1; }
+  body:has(#drawer:not([hidden])) #rail { grid-row: 3; }
+}
+@media (max-width: 1180px) and (min-width: 821px) {
+  body.side:has(#drawer:not([hidden])) { grid-template-columns: 48px minmax(0, 1fr) 320px; }
+  body:has(#drawer:not([hidden])) #side { display: none; }
+}

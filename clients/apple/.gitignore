@@ -1,0 +1,4 @@
+daybook.xcodeproj
+build/
+.build/
+*.xcuserstate
