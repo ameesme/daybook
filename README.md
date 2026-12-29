@@ -191,7 +191,9 @@ to thin them out.
 
 ## Privacy
 
-daybook collects nothing. [The privacy policy](docs/privacy.md) is short.
+daybook collects nothing. The apps come with the
+[privacy policy](https://amaranthstudio.com/apps/privacy) and
+[terms](https://amaranthstudio.com/apps/terms) of amaranth studio.
 
 ## License
 
