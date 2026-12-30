@@ -14,6 +14,7 @@ struct DaybookApp: App {
 
     private var root: some View {
         RootView()
+            .modifier(ReviewAsk())
             .environment(model)
             .onChange(of: phase) { _, now in
                 if now == .active {

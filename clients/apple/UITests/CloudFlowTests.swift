@@ -108,4 +108,18 @@ final class CloudFlowTests: XCTestCase {
         let text = note.value as? String ?? ""
         XCTAssertTrue(text.contains("- [ ] Go us\n- [ ] The us\n- [ ] No\n- Go us\n- The us\n- No\nGo us\nThe us\nNo"), text)
     }
+
+    // Goes on with the notes of the test before this one.
+    func testDReviewOnTheSecondDay() {
+        app.launchEnvironment["DAYBOOK_CLOUD"] = "memory"
+        app.launchArguments = ["-usedDays", "(\"2020-01-01\")"]
+        app.launch()
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 15))
+        let asks = NSPredicate(format: "label CONTAINS[c] 'enjoying'")
+        let here = app.staticTexts.containing(asks).firstMatch, above = XCUIApplication(bundleIdentifier: "com.apple.springboard").staticTexts.containing(asks).firstMatch
+        XCTAssertFalse(here.exists || above.exists, "not right at the start")
+        for _ in 0..<20 where !here.exists && !above.exists { sleep(1) }
+        shot("7-review")
+        XCTAssertTrue(here.exists || above.exists)
+    }
 }

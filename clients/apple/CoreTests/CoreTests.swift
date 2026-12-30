@@ -464,4 +464,15 @@ final class TodosTests: XCTestCase {
         for s in ["- ", "- [ ] ", "- [x] go", "\t- go", "1. ", "# go", "> ", "text\n- "] { XCTAssertTrue(opening(s), s) }
         for s in ["", "go", "-", "- go ", "- [ ] go us", "- go\n", "a - b"] { XCTAssertFalse(opening(s), s) }
     }
+
+    func testAReviewIsAskedOnceOnTheSecondDay() throws {
+        let name = UUID().uuidString, store = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        XCTAssertFalse(Usage.opened(on: "2026-12-29", in: store))
+        XCTAssertFalse(Usage.opened(on: "2026-12-29", in: store), "the same day twice is one day")
+        XCTAssertTrue(Usage.opened(on: "2027-01-03", in: store))
+        XCTAssertTrue(Usage.opened(on: "2027-01-04", in: store), "still to be asked")
+        Usage.asked(in: store)
+        XCTAssertFalse(Usage.opened(on: "2027-01-05", in: store))
+    }
 }
