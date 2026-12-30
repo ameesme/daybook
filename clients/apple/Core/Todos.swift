@@ -9,14 +9,35 @@ struct TodoItem: Codable, Hashable, Identifiable {
     var id: String { "\(path)#\(nth)" }
 
     // The words without their Markdown marks, for places that cannot draw them.
-    var plain: String {
+    var plain: String { Todos.plain(text) }
+}
+
+enum Todos {
+    static func plain(_ text: String) -> String {
         let l = text as NSString
         return Markdown.inline(l, from: 0).filter { $0.style == .mark }.sorted { $0.range.location > $1.range.location }
             .reduce(l) { $0.replacingCharacters(in: $1.range, with: "") as NSString } as String
     }
-}
 
-enum Todos {
+    // The other text in a note, line by line, without its Markdown marks.
+    static func rest(_ text: String) -> [String] {
+        Markdown.lines(text, asIs: false).compactMap { line in
+            let l = line.text as NSString
+            if line.fence || !line.inCode && Markdown.todo.first(l) != nil { return nil }
+            var words = line.text
+            if !line.inCode {
+                if let m = Markdown.heading.first(l) ?? Markdown.quote.first(l) {
+                    words = l.substring(with: m.range(at: 2))
+                } else if let m = Markdown.bullet.first(l) {
+                    words = "\u{2022} " + l.substring(with: m.range(at: 3))
+                }
+                words = plain(words)
+            }
+            words = words.trimmingCharacters(in: .whitespaces)
+            return words.contains { $0.isLetter || $0.isNumber } ? words : nil
+        }
+    }
+
     private static func found(_ text: String) -> [(line: Int, text: String, done: Bool)] {
         Markdown.lines(text, asIs: false).enumerated().compactMap { i, line in
             let l = line.text as NSString
@@ -61,6 +82,12 @@ enum Todos {
         return own.sorted { a, b in
             if (a == day.notePath) != (b == day.notePath) { return a == day.notePath }
             return a.localizedStandardCompare(b) == .orderedAscending
+        }
+    }
+
+    static func lines(_ day: Day, in folder: URL, files: some Sequence<String>) -> [String] {
+        paths(of: day, in: files).flatMap { path in
+            (try? String(contentsOf: folder.appendingPathComponent(path), encoding: .utf8)).map(rest) ?? []
         }
     }
 

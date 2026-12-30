@@ -537,6 +537,7 @@ final class AppModel {
         if let freshDoc { settle(freshDoc, force: true) }
         flush()
         #if os(iOS)
+        glance()
         finish()
         #endif
     }

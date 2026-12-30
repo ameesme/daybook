@@ -9,6 +9,7 @@ struct DaybookWidgets: WidgetBundle {
 struct Moment: TimelineEntry {
     let date: Date
     let items: [TodoItem]
+    var lines: [String] = []
 
     var day: Day { Day(date) }
     var left: [TodoItem] { items.filter { !$0.done } }
@@ -23,14 +24,16 @@ struct Provider: TimelineProvider {
         })
     }
 
+    private func now(_ glance: Glance) -> Moment { Moment(date: .now, items: glance.items(on: .today), lines: glance.lines(on: .today)) }
+
     func getSnapshot(in context: Context, completion: @escaping (Moment) -> Void) {
-        completion(context.isPreview ? placeholder(in: context) : Moment(date: .now, items: Glance.load().items(on: .today)))
+        completion(context.isPreview ? placeholder(in: context) : now(Glance.load()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<Moment>) -> Void) {
         let glance = Glance.load(), tomorrow = Day.today.adding(days: 1)
         let midnight = Calendar.current.startOfDay(for: tomorrow.date)
-        completion(Timeline(entries: [Moment(date: .now, items: glance.items(on: .today)), Moment(date: midnight, items: glance.items(on: tomorrow))], policy: .never))
+        completion(Timeline(entries: [now(glance), Moment(date: midnight, items: glance.items(on: tomorrow), lines: glance.lines(on: tomorrow))], policy: .never))
     }
 }
 
@@ -48,7 +51,7 @@ struct TodayWidget: Widget {
             TodayView(moment: moment).containerBackground(for: .widget) { Color("Ground") }
         }
         .configurationDisplayName("today")
-        .description("the tasks in today's note.")
+        .description("today's note, with its tasks to tick.")
         .supportedFamilies(families)
     }
 }
@@ -62,7 +65,7 @@ struct TodayView: View {
             Text("today")
         } currentValueLabel: {
             if moment.items.isEmpty {
-                Image(systemName: "plus")
+                Image(systemName: moment.lines.isEmpty ? "plus" : "text.alignleft")
             } else if moment.left.isEmpty {
                 Image(systemName: "checkmark")
             } else {
@@ -74,7 +77,7 @@ struct TodayView: View {
     }
 
     private var line: String {
-        guard let next = moment.left.first else { return moment.items.isEmpty ? "a fresh page" : "all done" }
+        guard let next = moment.left.first else { return moment.items.isEmpty ? moment.lines.first ?? "a fresh page" : "all done" }
         return moment.left.count > 1 ? "\(next.plain) +\(moment.left.count - 1)" : next.plain
     }
 
@@ -150,8 +153,11 @@ private struct Sheet: View {
                 Spacer(minLength: 0)
                 if moment.left.count > room { Text("+\(moment.left.count - room)").font(font(13)).opacity(0.55) }
             }
-            if moment.items.isEmpty { Text("a fresh page.").opacity(0.55) }
+            if moment.items.isEmpty, moment.lines.isEmpty { Text("a fresh page.").opacity(0.55) }
             ForEach(moment.sorted.prefix(room)) { row($0) }
+            if moment.items.count < room, !moment.lines.isEmpty {
+                Text(moment.lines.joined(separator: "\n")).lineSpacing(3).lineLimit(room - moment.items.count).opacity(moment.items.isEmpty ? 1 : 0.55)
+            }
             Spacer(minLength: 0)
         }
         .font(font(15))

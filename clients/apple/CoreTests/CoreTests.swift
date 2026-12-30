@@ -429,6 +429,31 @@ final class TodosTests: XCTestCase {
         XCTAssertEqual(plain("2 * 3 eggs"), "2 * 3 eggs")
     }
 
+    func testRest() {
+        let text = "# plans\n\n- [ ] call mum\n- a **bullet**\n> quoted\nplain text\n```\nlet a = 1\n```\n---\n"
+        XCTAssertEqual(Todos.rest(text), ["plans", "\u{2022} a bullet", "quoted", "plain text", "let a = 1"])
+    }
+
+    @MainActor
+    func testWatchThroughThePhone() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let m = AppModel(testing: dir, store: MemoryStore()), path = Day.today.notePath
+        func ask(_ message: [String: Any]) throws -> Glance {
+            try JSONDecoder().decode(Glance.self, from: XCTUnwrap(m.relay(message)["glance"] as? Data))
+        }
+        XCTAssertEqual(try ask(["join": true]), Glance())
+        XCTAssertEqual(try ask(["id": "1" + dir.path, "path": path, "text": "buy bread", "task": true]).items(on: .today).map(\.text), ["buy bread"])
+        let again = try ask(["id": "1" + dir.path, "path": path, "text": "buy bread", "task": true])
+        XCTAssertEqual(again.items(on: .today).count, 1, "the same message twice adds once")
+        XCTAssertEqual(try ask(["id": "2" + dir.path, "path": path, "text": "a thought", "task": false]).lines(on: .today), ["a thought"])
+        let done = try ask(["id": "3" + dir.path, "path": path, "nth": 0, "text": "buy bread", "done": true])
+        XCTAssertEqual(done.items(on: .today).map(\.done), [true])
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent(path), encoding: .utf8), "- [x] buy bread\n\na thought\n")
+        _ = try ask(["id": "4" + dir.path, "path": "book/other.md", "text": "no", "task": true])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent("book/other.md").path))
+    }
+
     func testDayOrder() {
         let day = Day(y: 2026, m: 12, d: 29), dir = day.dir
         XCTAssertEqual(Todos.paths(of: day, in: [dir + "a.md", dir + "note.md", dir + "x/b.md", dir + "p.png", "book/a.md"]), [dir + "note.md", dir + "a.md"])

@@ -1,13 +1,15 @@
 import Foundation
 
-// The tasks of today and tomorrow, left where the widgets can read them.
+// The tasks and first lines of today and tomorrow, left where the widgets can read them.
 struct Glance: Codable, Equatable {
     static let group = "group.me.amees.daybook"
     private static let key = "glance"
 
     var days: [String: [TodoItem]] = [:]
+    var notes: [String: [String]] = [:]
 
     func items(on day: Day) -> [TodoItem] { days[day.string] ?? [] }
+    func lines(on day: Day) -> [String] { notes[day.string] ?? [] }
 
     static func load() -> Glance {
         guard let data = UserDefaults(suiteName: group)?.data(forKey: key) else { return Glance() }
@@ -29,6 +31,8 @@ struct Glance: Codable, Equatable {
         for day in [Day.today, Day.today.adding(days: 1)] {
             let items = Todos.read(day, in: folder, files: all)
             if !items.isEmpty { out.days[day.string] = items }
+            let lines = Todos.lines(day, in: folder, files: all).prefix(12).map { String($0.prefix(200)) }
+            if !lines.isEmpty { out.notes[day.string] = lines }
         }
         return out
     }

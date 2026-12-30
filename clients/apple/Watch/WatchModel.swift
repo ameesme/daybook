@@ -2,7 +2,7 @@ import SwiftUI
 import WatchConnectivity
 import WidgetKit
 
-// The watch keeps the notes itself and syncs them like any other device, so it works with the phone at home.
+// The watch syncs the notes itself when it can reach them, and works through the phone when it cannot.
 @MainActor
 @Observable
 final class WatchModel: NSObject {
@@ -11,6 +11,7 @@ final class WatchModel: NSObject {
     private(set) var ready = false
     private(set) var joining = false
     private(set) var items: [TodoItem] = []
+    private(set) var lines: [String] = []
     private(set) var trouble: String?
     private(set) var day = Day.today
     @ObservationIgnored private var files: [String] = []
@@ -22,6 +23,12 @@ final class WatchModel: NSObject {
     private var cloud: Bool {
         get { UserDefaults.standard.bool(forKey: "cloud") }
         set { UserDefaults.standard.set(newValue, forKey: "cloud") }
+    }
+
+    // The server only answers the phone, so today's tasks come and go through that.
+    private var viaPhone: Bool {
+        get { UserDefaults.standard.bool(forKey: "phone") }
+        set { UserDefaults.standard.set(newValue, forKey: "phone") }
     }
 
     override init() {
@@ -52,6 +59,11 @@ final class WatchModel: NSObject {
         } else if let identity = Keychain.load(), let key = identity.key {
             remote = API(base: identity.url, name: identity.name, key: key)
         } else {
+            if viaPhone {
+                ready = true
+                look()
+                wake()
+            }
             return
         }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -71,6 +83,7 @@ final class WatchModel: NSObject {
 
     func wake() {
         look()
+        if viaPhone { Task { await tell(["look": true]) } }
         guard let syncer else { return }
         polling?.cancel()
         polling = Task { await syncer.run(checkFirst: true) }
@@ -80,9 +93,62 @@ final class WatchModel: NSObject {
 
     private func look() {
         day = .today
-        let now = Todos.read(day, in: folder, files: files)
-        if now != items { items = now }
+        if viaPhone {
+            let glance = Glance.load()
+            show(glance.items(on: day), glance.lines(on: day))
+            return
+        }
+        show(Todos.read(day, in: folder, files: files), Todos.lines(day, in: folder, files: files))
         if Glance.of(folder, files: files).save() { WidgetCenter.shared.reloadAllTimelines() }
+    }
+
+    private func show(_ now: [TodoItem], _ text: [String]) {
+        if now != items { items = now }
+        if text != lines { lines = text }
+    }
+
+    // MARK: through the phone
+
+    private nonisolated func show(_ data: Data?) {
+        guard let data, let glance = try? JSONDecoder().decode(Glance.self, from: data) else { return }
+        Task { @MainActor in
+            guard viaPhone else { return }
+            if glance.save() { WidgetCenter.shared.reloadAllTimelines() }
+            look()
+        }
+    }
+
+    // A change that cannot be handed over now is queued by the system and arrives later.
+    private func tell(_ message: [String: Any]) async {
+        let session = WCSession.default, change = message["id"] != nil
+        do {
+            guard await reach(session) else { throw CocoaError(.userCancelled) }
+            let reply = try await ask(session, message)
+            guard let glance = reply.glance else { throw CocoaError(.userCancelled) }
+            trouble = nil
+            show(glance)
+        } catch {
+            if change { session.transferUserInfo(message) }
+            trouble = change ? "your phone gets this as soon as it is near" : nil
+        }
+    }
+
+    // The link with the phone takes a moment to come up after the watch wakes.
+    private func reach(_ session: WCSession) async -> Bool {
+        for _ in 0..<16 where !session.isReachable {
+            if session.activationState != .activated { session.activate() }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return session.isReachable
+    }
+
+    private func expect(_ change: (inout [TodoItem]) -> Void) {
+        var glance = Glance.load()
+        var now = glance.items(on: .today)
+        change(&now)
+        glance.days[Day.today.string] = now
+        if glance.save() { WidgetCenter.shared.reloadAllTimelines() }
+        look()
     }
 
     // MARK: changes
@@ -110,10 +176,21 @@ final class WatchModel: NSObject {
 
     func tick(_ item: TodoItem) {
         WKInterfaceDevice.current().play(.click)
+        if viaPhone {
+            expect { if let i = $0.firstIndex(of: item) { $0[i].done.toggle() } }
+            Task { await tell(["id": UUID().uuidString, "path": item.path, "nth": item.nth, "text": item.text, "done": !item.done]) }
+            return
+        }
         write(item.path) { Todos.set($0, item, done: !item.done) }
     }
 
     func add(_ said: String, task: Bool) {
+        if viaPhone {
+            let path = Day.today.notePath
+            if task { expect { $0.append(TodoItem(path: path, nth: $0.count, text: said, done: false)) } }
+            Task { await tell(["id": UUID().uuidString, "path": path, "text": said, "task": task]) }
+            return
+        }
         write(Day.today.notePath) { Todos.add(said, to: $0, task: task) }
     }
 
@@ -124,24 +201,23 @@ final class WatchModel: NSObject {
         trouble = nil
         defer { joining = false }
         let session = WCSession.default
-        // The link with the phone takes a moment to come up after the watch wakes.
-        for _ in 0..<16 where !session.isReachable {
-            if session.activationState != .activated { session.activate() }
-            try? await Task.sleep(for: .milliseconds(500))
-        }
-        guard session.isReachable else {
+        guard await reach(session) else {
             trouble = "open daybook on your phone and try again"
             return
         }
         do {
-            let reply = try await ask(session)
-            if reply.cloud {
-                await joinCloud()
-            } else if let url = reply.url, let code = reply.code {
-                await pair(url: url, code: code, name: "watch-" + UUID().uuidString.prefix(4).lowercased())
-            } else {
+            let reply = try await ask(session, ["join": true])
+            guard let glance = reply.glance else {
                 trouble = reply.error ?? "set up daybook on your phone first"
+                return
             }
+            if reply.cloud { await joinCloud() }
+            if let url = reply.url, let code = reply.code { await pair(url: url, code: code, name: "watch-" + UUID().uuidString.prefix(4).lowercased()) }
+            if ready { return }
+            trouble = nil
+            viaPhone = true
+            show(glance)
+            start()
         } catch {
             trouble = error.localizedDescription
         }
@@ -152,16 +228,17 @@ final class WatchModel: NSObject {
         var url: String?
         var code: String?
         var error: String?
+        var glance: Data?
     }
 
-    private nonisolated func ask(_ session: WCSession) async throws -> Reply {
+    private nonisolated func ask(_ session: WCSession, _ message: [String: Any]) async throws -> Reply {
         try await withCheckedThrowingContinuation { answer in
             let once = Switch()
             func end(_ result: Result<Reply, Error>) {
                 if once.flip() { answer.resume(with: result) }
             }
-            session.sendMessage(["join": true]) { reply in
-                end(.success(Reply(cloud: reply["cloud"] as? Bool ?? false, url: reply["url"] as? String, code: reply["code"] as? String, error: reply["error"] as? String)))
+            session.sendMessage(message) { reply in
+                end(.success(Reply(cloud: reply["cloud"] as? Bool ?? false, url: reply["url"] as? String, code: reply["code"] as? String, glance: reply["glance"] as? Data)))
             } errorHandler: { end(.failure($0)) }
             // A phone that is reachable may still never answer.
             DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
@@ -183,7 +260,7 @@ final class WatchModel: NSObject {
 
     private func pair(url: String, code: String, name: String) async {
         do {
-            guard Keychain.save(try await API.pair(url: url, code: code, name: name)) else { throw CocoaError(.fileWriteUnknown) }
+            guard Keychain.save(try await API.pair(url: url, code: code, name: name, timeout: 6)) else { throw CocoaError(.fileWriteUnknown) }
             start()
         } catch {
             trouble = error.localizedDescription
@@ -193,4 +270,8 @@ final class WatchModel: NSObject {
 
 extension WatchModel: WCSessionDelegate {
     nonisolated func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+
+    nonisolated func session(_ session: WCSession, didReceiveApplicationContext context: [String: Any]) {
+        show(context["glance"] as? Data)
+    }
 }

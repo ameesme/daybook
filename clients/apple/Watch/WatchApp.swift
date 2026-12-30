@@ -71,9 +71,12 @@ struct TodayPage: View {
 
     var body: some View {
         Page(title: "today") {
-            if model.items.isEmpty { Text("a fresh page.").foregroundStyle(.secondary).padding(.vertical, 9).transition(.identity) }
+            if model.items.isEmpty, model.lines.isEmpty { Text("a fresh page.").foregroundStyle(.secondary).padding(.vertical, 9).transition(.identity) }
             // Open tasks first: a small screen should not begin with what is behind you.
             ForEach(model.items.filter { !$0.done } + model.items.filter(\.done)) { row($0) }
+            if !model.lines.isEmpty {
+                Text(model.lines.joined(separator: "\n")).lineSpacing(3).foregroundStyle(.secondary).padding(.vertical, 9)
+            }
             HStack(spacing: 8) {
                 TextFieldLink(prompt: Text("a task for today")) { Text("+ task").frame(maxWidth: .infinity) } onSubmit: { model.add($0, task: true) }
                 TextFieldLink(prompt: Text("a line for today")) { Text("+ line").frame(maxWidth: .infinity) } onSubmit: { model.add($0, task: false) }

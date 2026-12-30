@@ -1,4 +1,5 @@
 #if os(iOS)
+import UIKit
 import WatchConnectivity
 import WidgetKit
 
@@ -12,40 +13,82 @@ final class Wrist: NSObject, WCSessionDelegate {
         WCSession.default.activate()
     }
 
-    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
-        Task { @MainActor in
-            let model = AppModel.shared
-            if model.cloud { return replyHandler(["cloud": true]) }
-            guard let identity = model.identity, let api = model.api else { return replyHandler([:]) }
-            do {
-                replyHandler(["url": identity.url, "code": try await api.newCode().code])
-            } catch {
-                replyHandler(["error": error.localizedDescription])
-            }
+    // The latest tasks wait for the watch, also when it is not there right now.
+    func show(_ glance: Glance) {
+        guard WCSession.isSupported(), WCSession.default.activationState == .activated, WCSession.default.isWatchAppInstalled,
+              let data = try? JSONEncoder().encode(glance) else { return }
+        try? WCSession.default.updateApplicationContext(["glance": data])
+    }
+
+    @MainActor
+    private func sync() {
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask { end() }
+        Task {
+            await AppModel.shared.syncSoon()
+            AppModel.shared.glance()
+            end()
         }
     }
 
-    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {}
+    func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        Task { @MainActor in
+            let model = AppModel.shared
+            var reply = model.relay(message)
+            guard message["join"] != nil, !reply.isEmpty else {
+                replyHandler(reply)
+                return sync()
+            }
+            if model.cloud {
+                reply["cloud"] = true
+            } else if let identity = model.identity, let code = try? await model.api?.newCode().code {
+                reply["url"] = identity.url
+                reply["code"] = code
+            }
+            replyHandler(reply)
+        }
+    }
+
+    func session(_ session: WCSession, didReceiveUserInfo message: [String: Any]) {
+        Task { @MainActor in
+            _ = AppModel.shared.relay(message)
+            sync()
+        }
+    }
+
+    func session(_ session: WCSession, activationDidCompleteWith state: WCSessionActivationState, error: Error?) {
+        Task { @MainActor in
+            if AppModel.shared.ready { show(AppModel.shared.glanced) }
+        }
+    }
+
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
 }
 
 extension AppModel {
     func glance() {
-        guard let folder else { return }
-        if Glance.of(folder, files: files.keys).save() { WidgetCenter.shared.reloadAllTimelines() }
+        guard folder != nil else { return }
+        let now = glanced
+        if now.save() {
+            WidgetCenter.shared.reloadAllTimelines()
+            Wrist.shared.show(now)
+        }
     }
 
     // A task ticked in a widget, which may be showing an older note than the one that is here now.
     func tick(_ item: TodoItem, done: Bool) async {
-        let doc = doc(for: item.path)
-        doc.reloadIfChanged()
-        if !doc.binary, !doc.composing, let next = Todos.set(doc.text, item, done: done) {
-            doc.replace(next)
-            doc.save()
-        }
+        edit(item.path) { Todos.set($0, item, done: done) }
         glance()
-        // The system gives a widget's tap half a minute at most.
+        await syncSoon()
+    }
+
+    // The system gives work in the background half a minute at most.
+    func syncSoon() async {
         await withTaskGroup(of: Void.self) { group in
             group.addTask { await self.syncNow() }
             group.addTask { try? await Task.sleep(for: .seconds(15)) }

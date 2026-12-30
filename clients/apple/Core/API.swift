@@ -183,11 +183,11 @@ final class API: @unchecked Sendable {
         return nil
     }
 
-    static func pair(url: String, code: String, name: String) async throws -> Identity {
+    static func pair(url: String, code: String, name: String, timeout: TimeInterval = 30) async throws -> Identity {
         let key = Curve25519.Signing.PrivateKey()
         let api = API(base: url)
         let body = try JSONSerialization.data(withJSONObject: ["code": code, "name": name, "kind": "device", "key": Signer.b64(key.publicKey.rawRepresentation)])
-        try await api.send("POST", "pair", body: body)
+        try await api.send("POST", "pair", body: body, timeout: timeout)
         return Identity(url: api.base, name: name, seed: key.rawRepresentation)
     }
 }
