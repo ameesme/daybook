@@ -257,7 +257,7 @@ private struct BackSwipe: UIGestureRecognizerRepresentable {
 
 private struct TodayIcon: View {
     var body: some View {
-        Text("\(Day.today.d)")
+        Text(verbatim: "\(Day.today.d)")
             .font(.ui(12, bold: true))
             .frame(width: 24, height: 24)
             .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(lineWidth: 1.8))
@@ -311,7 +311,7 @@ private struct Rail: View {
         }
     }
 
-    private func item<Label: View>(_ title: String, on: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
+    private func item<Label: View>(_ title: LocalizedStringKey, on: Bool, action: @escaping () -> Void, @ViewBuilder label: () -> Label) -> some View {
         Button(action: action, label: label)
             .buttonStyle(PillStyle(ghost: true, icon: true, on: on, size: 48))
             .help(title)
@@ -624,7 +624,7 @@ private struct MonthGrid: View, Equatable {
                         .fill(today ? Color.fg.opacity(hover ? 0.85 : 1) : hover ? Color.tint : Color.clear)
                         .aspectRatio(1, contentMode: .fit)
                         .overlay(Circle().strokeBorder(open ? Color.fg : Color.clear, lineWidth: Theme.edge))
-                        .overlay(Text("\(day.d)").font(.ui(18, bold: true)).kerning(-0.5).foregroundStyle(today ? Color.bg : Color.fg))
+                        .overlay(Text(verbatim: "\(day.d)").font(.ui(18, bold: true)).kerning(-0.5).foregroundStyle(today ? Color.bg : Color.fg))
                     HStack(spacing: 3) {
                         if mark.note { Circle().fill(Color.fg).frame(width: 5, height: 5) }
                         if mark.cards { Circle().strokeBorder(Color.fg, lineWidth: 1.5).frame(width: 5, height: 5) }
@@ -642,7 +642,7 @@ private struct MonthGrid: View, Equatable {
         let columns = [GridItem(.fixed(24), spacing: 2)] + Array(repeating: GridItem(.flexible(), spacing: 2), count: 7)
         LazyVGrid(columns: columns, spacing: 2) {
             small("")
-            ForEach(["mo", "tu", "we", "th", "fr", "sa", "su"], id: \.self) { small($0).frame(height: 24) }
+            ForEach(String(localized: "mo tu we th fr sa su").components(separatedBy: " "), id: \.self) { small($0).frame(height: 24) }
             ForEach(weeks, id: \.first) { week in
                 small("\(week[0].week)").padding(.bottom, 11)
                 ForEach(week, id: \.self) { day in
@@ -777,7 +777,7 @@ struct FormatStrip: View {
     let doc: Doc
     var centered = true
 
-    private func button(_ icon: String, _ title: String, on: Bool = false, _ action: @escaping (EditorCore) -> Void) -> some View {
+    private func button(_ icon: String, _ title: LocalizedStringKey, on: Bool = false, _ action: @escaping (EditorCore) -> Void) -> some View {
         Button { if let editor = doc.editor { action(editor) } } label: {
             Icon(name: icon, size: 17)
                 .frame(width: FormatStrip.side, height: FormatStrip.side)
@@ -958,6 +958,9 @@ private struct DayPager: View {
 
 // Says that a note is being saved, and shortly that it was; anything wrong stays in sight.
 struct SaveState: View {
+    static let saved = String(localized: "saved")
+    static let saving = String(localized: "saving")
+
     let text: String
     @State private var quiet = true
 
@@ -965,10 +968,10 @@ struct SaveState: View {
         Text(text).font(.ui(12)).foregroundStyle(Color.dim).lineLimit(1)
             .contentTransition(.opacity)
             .animation(.easeOut(duration: 0.15), value: text)
-            .opacity(quiet && text == "saved" ? 0 : 1)
+            .opacity(quiet && text == SaveState.saved ? 0 : 1)
             .onChange(of: text) { quiet = false }
             .task(id: text) {
-                guard text == "saved", !quiet else { return }
+                guard text == SaveState.saved, !quiet else { return }
                 try? await Task.sleep(for: .seconds(1))
                 if !Task.isCancelled { withAnimation(.easeOut(duration: 0.4)) { quiet = true } }
             }
@@ -989,10 +992,11 @@ private struct Page: View {
     private var title: (String, String) {
         switch route {
         case .day(let day):
-            let near = day == .today ? "today" : day == Day.today.adding(days: -1) ? "yesterday" : day == Day.today.adding(days: 1) ? "tomorrow" : nil
-            if let near { return (near, "\(AppModel.long(day)) \u{b7} week \(day.week)") }
-            return (AppModel.long(day), "\(day.y) \u{b7} week \(day.week)")
-        case .settings: return ("settings", "")
+            let near = day == .today ? String(localized: "today") : day == Day.today.adding(days: -1) ? String(localized: "yesterday") : day == Day.today.adding(days: 1) ? String(localized: "tomorrow") : nil
+            let week = String(localized: "week \(day.week)")
+            if let near { return (near, "\(AppModel.long(day)) \u{b7} \(week)") }
+            return (AppModel.long(day), "\(day.y) \u{b7} \(week)")
+        case .settings: return (String(localized: "settings"), "")
         case .note, .fresh: return ("", "")
         }
     }
@@ -1186,7 +1190,7 @@ private struct MainPane: View {
         .animation(Motion.quick, value: name)
         .paned(!narrow)
         .overlay(alignment: .bottomLeading) {
-            if single, !model.keyboard, !["", "saved", "saving"].contains(status) {
+            if single, !model.keyboard, !["", SaveState.saved, SaveState.saving].contains(status) {
                 Text(status)
                     .font(.ui(12))
                     .foregroundStyle(Color.dim)
@@ -1326,7 +1330,7 @@ private struct FindView: View {
             #endif
             .onSubmit {
                 let q = query.trimmingCharacters(in: .whitespaces).lowercased()
-                let stray = hits.indices.contains(index) && hits[index].route == .settings && !q.isEmpty && !"settings".hasPrefix(q)
+                let stray = hits.indices.contains(index) && hits[index].route == .settings && !q.isEmpty && !model.settingsHit.label.lowercased().hasPrefix(q)
                 if !stray { pick(index) }
             }
             .onKeyPress(.downArrow) {
@@ -1440,7 +1444,7 @@ private struct SettingsPage: View {
             let found = await API.probe(wanted)
             checking = false
             guard let found else {
-                unreachable = "no daybook server answers there"
+                unreachable = String(localized: "no daybook server answers there")
                 return
             }
             model.move(to: found)
@@ -1457,7 +1461,7 @@ private struct SettingsPage: View {
             devices = try await api.devices()
             failed = ""
         } catch {
-            failed = error is URLError ? "the other devices show once the server answers again." : error.localizedDescription
+            failed = error is URLError ? String(localized: "the other devices show once the server answers again.") : error.localizedDescription
         }
     }
 
@@ -1469,13 +1473,13 @@ private struct SettingsPage: View {
 
     private func detail(_ device: Device) -> String {
         if device.name == model.identity?.name {
-            return "this one \u{b7} \(model.identity?.url ?? "") \u{b7} \(model.offline ?? "in sync")"
+            return [String(localized: "this one"), model.identity?.url ?? "", model.offline ?? String(localized: "in sync")].joined(separator: " \u{b7} ")
         }
-        if device.revoked == true { return "unpaired, no longer syncs" }
-        return "paired \(String(device.created.prefix(10)))"
+        if device.revoked == true { return String(localized: "unpaired, no longer syncs") }
+        return String(localized: "paired \(String(device.created.prefix(10)))")
     }
 
-    private func section<Trailing: View, Content: View>(_ title: String, @ViewBuilder trailing: () -> Trailing = { EmptyView() }, @ViewBuilder content: () -> Content) -> some View {
+    private func section<Trailing: View, Content: View>(_ title: LocalizedStringKey, @ViewBuilder trailing: () -> Trailing = { EmptyView() }, @ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Theme.s) {
             HStack {
                 Text(title).font(.ui(18, bold: true))
@@ -1491,7 +1495,7 @@ private struct SettingsPage: View {
         .boxed()
     }
 
-    private func number(_ label: String, _ value: String) -> some View {
+    private func number(_ label: LocalizedStringKey, _ value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: Theme.s) {
             Text(label).foregroundStyle(Color.dim)
             Spacer(minLength: Theme.s)
@@ -1515,7 +1519,7 @@ private struct SettingsPage: View {
             }
             VStack(spacing: Theme.s) {
                 Emblem().frame(width: 28, height: 28)
-                Text("daybook \(version)").font(.ui(12))
+                Text(verbatim: "daybook \(version)").font(.ui(12))
             }
             .foregroundStyle(Color.dim)
             .contentShape(Rectangle())
@@ -1526,7 +1530,7 @@ private struct SettingsPage: View {
             .padding(.top, 40)
             HStack(spacing: 0) {
                 Text("a project by ")
-                Link(destination: URL(string: "https://amaranthstudio.com/")!) { Text("amaranth studio").underline() }
+                Link(destination: URL(string: "https://amaranthstudio.com/")!) { Text(verbatim: "amaranth studio").underline() }
             }
             .font(.ui(12))
             .foregroundStyle(Color.dim)
@@ -1545,13 +1549,13 @@ private struct SettingsPage: View {
         }
     }
 
-    private var lastSync: String { model.synced.map { $0.formatted(date: .omitted, time: .shortened) } ?? "not yet" }
+    private var lastSync: String { model.synced.map { $0.formatted(date: .omitted, time: .shortened) } ?? String(localized: "not yet") }
 
     private var icloud: some View {
         section("iCloud", trailing: {
             Button("stop") { asking = true }.buttonStyle(PillStyle(ghost: true)).padding(.trailing, -12)
         }) {
-            number("status", model.offline ?? (model.synced == nil ? "connecting" : "online"))
+            number("status", model.offline ?? (model.synced == nil ? String(localized: "connecting") : String(localized: "online")))
             number("last sync", lastSync)
             if model.lost {
                 Button("put them back in iCloud") { Task { await model.putBack() } }.buttonStyle(PillStyle())
@@ -1626,13 +1630,13 @@ private struct SettingsPage: View {
                         .disabled(checking || address.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
                 Color.fg.frame(height: Theme.edge)
-                Text(unreachable.isEmpty ? "the same server at another address. notes and pairing stay." : unreachable).font(.ui(12)).foregroundStyle(Color.dim)
+                Text(unreachable.isEmpty ? String(localized: "the same server at another address. notes and pairing stay.") : unreachable).font(.ui(12)).foregroundStyle(Color.dim)
             } else {
                 number("address", model.identity?.url ?? "")
             }
-            number("status", model.offline ?? "online")
+            number("status", model.offline ?? String(localized: "online"))
             number("last sync", lastSync)
-            number("version", server.isEmpty ? "unknown" : server)
+            number("version", server.isEmpty ? String(localized: "unknown") : server)
         }
     }
 }
@@ -1663,7 +1667,7 @@ func pickFolder() -> URL? {
     panel.canChooseDirectories = true
     panel.canChooseFiles = false
     panel.canCreateDirectories = true
-    panel.prompt = "use this folder"
+    panel.prompt = String(localized: "use this folder")
     return panel.runModal() == .OK ? panel.url : nil
 }
 #endif

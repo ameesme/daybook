@@ -4,6 +4,7 @@
 // typed a moment after typing stops, and listens for changes from elsewhere.
 
 import { language, scan } from './syntax.js';
+import { words } from './words.js';
 
 const $ = (id) => document.getElementById(id);
 const ed = $('text');
@@ -15,7 +16,38 @@ const enc = (path) => path.split('/').map(encodeURIComponent).join('/');
 const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const date = (day) => new Date(day + 'T12:00:00');
-const fmt = (day, opt) => date(day).toLocaleDateString('en-GB', opt).toLowerCase();
+
+// The first language the browser asks for that is here. Texts are looked up by their English.
+const known = (tag) => {
+  if (/^zh/i.test(tag)) return /hant|tw|hk|mo/i.test(tag) ? 'zh-Hant' : 'zh-Hans';
+  const short = tag.slice(0, 2).toLowerCase();
+  return short === 'pt' ? 'pt-BR' : short === 'en' || words[short] ? short : '';
+};
+const wanted = navigator.languages.find(known) ?? 'en', tongue = known(wanted), english = tongue === 'en';
+const t = (text, ...given) => {
+  let n = 0;
+  return (words[tongue]?.[text] ?? text).replace(/%(?:(\d)\$)?(?:@|lld)/g, (all, i) => given[i ? i - 1 : n++] ?? all);
+};
+const locale = english ? 'en-GB' : wanted;
+// Lowercase like everything else here, except in German, where nouns keep their capital.
+const styled = (text) => (tongue === 'de' ? text : text.toLocaleLowerCase(wanted));
+const alone = (d, weekday) => new Intl.DateTimeFormat(locale, { weekday }).format(d);
+// A weekday keeps the form it has on its own, and a year needs no word behind it.
+const spoken = (d, opt) => styled(new Intl.DateTimeFormat(locale, opt).formatToParts(d).map((p) => (p.type === 'weekday' ? alone(d, opt.weekday) : p.value)).join('').replace(/\s[\u0433\u0440]\.$/, ''));
+const fmt = (day, opt) => spoken(date(day), opt);
+const longDay = (day) => (english ? `${fmt(day, { weekday: 'long' })}, ${fmt(day, { day: 'numeric', month: 'long' })}` : fmt(day, { weekday: 'long', day: 'numeric', month: 'long' }));
+
+document.documentElement.lang = tongue;
+if (!english) {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (walk.nextNode()) {
+    const text = walk.currentNode.data.trim();
+    if (words[tongue][text]) walk.currentNode.data = t(text);
+  }
+  for (const name of ['title', 'aria-label', 'placeholder', 'data-hint'])
+    for (const el of document.querySelectorAll(`[${name}]`)) el.setAttribute(name, t(el.getAttribute(name)));
+}
+$('pair-how').innerHTML = esc(t('run %@ where the server runs, or look in its log, and enter the code here.')).replace('%@', '<code>daybook code</code>');
 
 const narrow = matchMedia('(max-width: 820px)');
 const files = new Map(); // path -> {hash, size, by, time}: what the server has
@@ -615,12 +647,12 @@ async function push(d, keepalive) {
       d.base = r.sent;
     }
     if (r.merged ? d.base !== r.hash : d.text !== sent) d.dirty = true;
-    if (r.flag === 'overlap') d.note = 'merged with another device, both versions kept';
+    if (r.flag === 'overlap') d.note = t('merged with another device, both versions kept');
     d.failed = '';
     online = true;
   } catch (err) {
     d.dirty = true;
-    d.failed = err.message;
+    d.failed = t(err.message);
     online = navigator.onLine && !(err instanceof TypeError);
   }
   d.sending = false;
@@ -679,12 +711,13 @@ async function travel(step) {
 // status says that a note is being saved, and shortly that it was; anything wrong stays in sight.
 function status() {
   const el = $('status'), was = el._doc === doc ? el.textContent : '';
-  let s = !doc || doc.fresh ? '' : !online ? 'offline, kept on this device' : doc.failed || (doc.dirty || doc.sending ? 'saving' : doc.note);
-  if (!s && (was === 'saving' || was === 'saved')) s = 'saved';
+  const saving = t('saving'), saved = t('saved');
+  let s = !doc || doc.fresh ? '' : !online ? t('offline, kept on this device') : doc.failed || (doc.dirty || doc.sending ? saving : doc.note);
+  if (!s && (was === saving || was === saved)) s = saved;
   el._doc = doc;
   if (s === was) return;
   el.textContent = s;
-  el.className = s === 'saved' || s === 'saving' ? s : '';
+  el.className = s === saved ? 'saved' : s === saving ? 'saving' : '';
 }
 
 // editable switches typing on, as plain text where the browser can.
@@ -809,7 +842,7 @@ async function open(path, stay) {
   plain = !/\.(md|markdown)$/i.test(path) || d.text.length > 300000;
   ed.classList.toggle('plain', plain);
   editable(!binary);
-  banner(binary ? 'this file is not text, so it cannot be edited here.' : '');
+  banner(binary ? t('this file is not text, so it cannot be edited here.') : '');
   load(d.text);
   tag();
   stack();
@@ -865,16 +898,16 @@ async function listen() {
 function header() {
   const m = dayOf(where());
   if (m) {
-    const near = { [ymd(new Date())]: 'today', [ymd(shift(-1))]: 'yesterday', [ymd(shift(1))]: 'tomorrow' }[m[1]];
-    const long = `${fmt(m[1], { weekday: 'long' })}, ${fmt(m[1], { day: 'numeric', month: 'long' })}`;
+    const near = { [ymd(new Date())]: t('today'), [ymd(shift(-1))]: t('yesterday'), [ymd(shift(1))]: t('tomorrow') }[m[1]];
+    const long = longDay(m[1]);
     $('title').textContent = near ?? long;
-    $('subtitle').textContent = `${near ? long : m[1].slice(0, 4)} \u00b7 week ${week(date(m[1]))}`;
+    $('subtitle').textContent = `${near ? long : m[1].slice(0, 4)} \u00b7 ${t('week %lld', week(date(m[1])))}`;
   }
   document.body.classList.toggle('single', !m);
   $('delete').hidden = doc.fresh || (m && m[2] === 'note.md'); // a day keeps its own note
   $('add').hidden = !m || doc.fresh;
   marks();
-  document.title = (m ? $('title').textContent : doc.fresh ? 'new note' : nameIn(doc.path)) + ' \u00b7 daybook';
+  document.title = (m ? $('title').textContent : doc.fresh ? t('new note') : nameIn(doc.path)) + ' \u00b7 daybook';
 }
 
 // pill names a note of a day that does not open with its own name; a day's own note simply comes first.
@@ -909,9 +942,9 @@ async function stack() {
   if (doc !== d) return;
   const draw = (p) => {
     const c = cards.get(p), asIs = !/\.(md|markdown)$/i.test(p);
-    const bin = p === first ? '' : `<button class="ghost icon tool" data-delete="${esc(p)}" title="delete" aria-label="delete">${TRASH}</button>`;
-    const body = c.text == null ? 'not a text file' : page(c.text.replace(/\n$/, ''), asIs);
-    return `<section class="card" data-path="${esc(p)}">${bin}<div class="head">${pill(p, c.text ?? '')}</div><div class="md${asIs ? ' plain' : ''}${c.text === '' ? ' empty' : ''}" data-hint="empty">${body}</div></section>`;
+    const bin = p === first ? '' : `<button class="ghost icon tool" data-delete="${esc(p)}" title="${esc(t('delete'))}" aria-label="${esc(t('delete'))}">${TRASH}</button>`;
+    const body = c.text == null ? esc(t('not a text file')) : page(c.text.replace(/\n$/, ''), asIs);
+    return `<section class="card" data-path="${esc(p)}">${bin}<div class="head">${pill(p, c.text ?? '')}</div><div class="md${asIs ? ' plain' : ''}${c.text === '' ? ' empty' : ''}" data-hint="${esc(t('empty'))}">${body}</div></section>`;
   };
   const at = d.fresh ? list.length : list.indexOf(d.path);
   $('above').innerHTML = list.slice(0, at).map(draw).join('');
@@ -985,7 +1018,7 @@ function calendar() {
     else if (f.size) k.note = true;
   }
   const open = doc && dayOf(where())?.[1], today = ymd(new Date());
-  const name = (d) => d.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' }).toLowerCase();
+  const name = (d) => spoken(d, { month: 'long', year: 'numeric' });
   $('month').dataset.first = name(month);
   if (!$('side').scrollTop) $('month').textContent = name(month);
   let html = '';
@@ -993,7 +1026,7 @@ function calendar() {
     const first = new Date(month.getFullYear(), month.getMonth() - back, 1), d = new Date(first);
     d.setDate(1 - ((d.getDay() + 6) % 7)); // back to monday
     if (back) html += `<h3>${name(first)}</h3>`;
-    html += '<div class="days"><span></span>' + ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'].map((n) => `<span>${n}</span>`).join('');
+    html += '<div class="days"><span></span>' + t('mo tu we th fr sa su').split(' ').map((n) => `<span>${n}</span>`).join('');
     for (let i = 0; i < 42; i++) {
       if (i % 7 === 0) {
         if (i >= 28 && d.getMonth() !== first.getMonth()) break;
@@ -1095,7 +1128,7 @@ function rows(carrying) {
       if (unfolded.has(id)) level(id, depth + 1);
     }
     // No note is called this: a name cannot hold a colon.
-    if (carrying && at.startsWith('book/')) out.push({ id: at + ':new', name: 'new folder', depth, kind: 'fresh', folder: at, home: at });
+    if (carrying && at.startsWith('book/')) out.push({ id: at + ':new', name: t('new folder'), depth, kind: 'fresh', folder: at, home: at });
     out.push(...here.filter((p) => !p.includes('/')).map((p) => ({ id: at + p, name: nameIn(at + p), depth, kind: 'note', folder: at, home: at }))
       .sort((a, b) => order(a.name, b.name) || order(a.id, b.id)));
   };
@@ -1177,7 +1210,7 @@ function place() {
   const { held, target, making, y } = drag, card = $('carried');
   card.style.top = y - ROW / 2 + 'px';
   // The card covers the row it is over, so it says itself where it would land.
-  card.lastElementChild.textContent = making ? '\u2192 new folder' : target !== held.home ? `\u2192 ${target.split('/').at(-2) ?? ''}` : '';
+  card.lastElementChild.textContent = making ? `\u2192 ${t('new folder')}` : target !== held.home ? `\u2192 ${target.split('/').at(-2) ?? ''}` : '';
 }
 
 function carry() {
@@ -1367,7 +1400,7 @@ async function carryOver(old, next, d, entry) {
     // Whatever is still in its old place shows there again.
     if (!sent) files.delete(next);
     files.set(old, entry);
-    say(`could not move ${nameIn(old)}: ${err.message}`);
+    say(t('could not move %1$@: %2$@', nameIn(old), t(err.message)));
   }
   if (d) {
     d.sending = false;
@@ -1402,23 +1435,23 @@ function banner(html) {
 async function devices() {
   $('drawer').hidden = false;
   const res = await call('GET', 'devices');
-  if (!res.ok) return void ($('drawer-body').innerHTML = '<p>only a full device can manage devices.</p>');
+  if (!res.ok) return void ($('drawer-body').innerHTML = `<p>${esc(t('only a full device can manage devices.'))}</p>`);
   const list = await res.json();
-  $('drawer-body').innerHTML = `<ul>${list.map((d) => `<li><a>${esc(d.name)}<small>${d.revoked ? 'unpaired, no longer syncs' : 'paired ' + esc(d.created.slice(0, 10))}</small></a><button class="ghost" data-revoke="${esc(d.name)}"${d.revoked ? ' data-gone' : ''}><span>${d.revoked ? 'remove' : 'unpair'}</span></button></li>`).join('') || '<li class="empty">no devices paired.</li>'}</ul><p><button id="new-code"><span>pair a device</span></button></p>`;
+  $('drawer-body').innerHTML = `<ul>${list.map((d) => `<li><a>${esc(d.name)}<small>${esc(d.revoked ? t('unpaired, no longer syncs') : t('paired %@', d.created.slice(0, 10)))}</small></a><button class="ghost" data-revoke="${esc(d.name)}"${d.revoked ? ' data-gone' : ''}><span>${esc(t(d.revoked ? 'remove' : 'unpair'))}</span></button></li>`).join('') || `<li class="empty">${esc(t('no devices paired.'))}</li>`}</ul><p><button id="new-code"><span>${esc(t('pair a device'))}</span></button></p>`;
 }
 
 $('drawer-close').onclick = () => ($('drawer').hidden = true);
 
 $('drawer-body').addEventListener('click', async (e) => {
   const revoke = e.target.closest('button[data-revoke]');
-  if (revoke && ('gone' in revoke.dataset || confirm(`unpair ${revoke.dataset.revoke}?`))) {
+  if (revoke && ('gone' in revoke.dataset || confirm(t('unpair %@?', revoke.dataset.revoke)))) {
     await call('DELETE', 'devices/' + encodeURIComponent(revoke.dataset.revoke));
     devices();
   }
   const more = e.target.closest('#new-code');
   if (more) {
     const r = await (await call('POST', 'devices')).json();
-    more.insertAdjacentHTML('afterend', `<p class="code-big">${esc(r.code)}</p><p>valid for ${r.minutes} minutes, for one device. on that device:</p><p><code>daybook pair ${esc(location.origin)} ${esc(r.code)} NAME</code></p>`);
+    more.insertAdjacentHTML('afterend', `<p class="code-big">${esc(r.code)}</p><p>${esc(t('valid for %lld minutes, for one device. on that device:', r.minutes))}</p><p><code>daybook pair ${esc(location.origin)} ${esc(r.code)} NAME</code></p>`);
   }
 });
 $('go-devices').onclick = devices;
@@ -1625,7 +1658,7 @@ $('scroll').addEventListener('click', async (e) => {
   binned = { path, base, mine, entry: files.get(path), timer: setTimeout(empty, 5000) };
   files.delete(path);
   cards.delete(path);
-  $('toast-text').textContent = `deleted ${nameIn(path)}`;
+  $('toast-text').textContent = t('deleted %@', nameIn(path));
   $('toast-undo').hidden = false;
   $('toast').hidden = false;
   side();
@@ -1654,23 +1687,37 @@ const label = (path) => {
 
 const shift = (days, from = new Date()) => new Date(from.getFullYear(), from.getMonth(), from.getDate() + days);
 
+const near = [[t('today'), 0], [t('tomorrow'), 1], [t('yesterday'), -1]];
+// The names of days and months in the language of the page, and in English.
+const tags = [...new Set([locale, 'en-GB'])];
+const names = (n, at, opt) => tags.map((l) => Array.from({ length: n }, (_, i) => new Date(2023, ...at(i)).toLocaleDateString(l, opt).toLowerCase().replace(/[\u2019\u02bc]/g, "'")));
+const weekdays = ['long', 'short'].flatMap((weekday) => names(7, (i) => [0, 1 + i], { weekday }));
+// Some languages write a month differently next to a day: 24 grudnia, but grudzień.
+const months = tags.flatMap((l) => ['long', 'short'].flatMap((month) => [{ month }, { month, day: 'numeric' }].map((opt) =>
+  Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(l, opt).formatToParts(new Date(2023, i, 15)).find((p) => p.type === 'month').value.toLowerCase()))));
+
 // daysFor reads a query as a day, if it is one.
 function daysFor(q) {
-  const out = [], names = { today: 0, yesterday: -1, tomorrow: 1 };
-  for (const [name, d] of Object.entries(names)) if (name.startsWith(q)) out.push([name, shift(d)]);
-  const week = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+  const out = [], year = new Date().getFullYear();
+  q = q.replace(/[\u2019\u02bc]/g, "'");
+  for (const [name, d] of near) if (name.replaceAll('\u2019', "'").startsWith(q)) out.push([name, shift(d)]);
   // A weekday means the last one that was, today included.
-  week.forEach((name, i) => q.length > 1 && name.startsWith(q) && out.push([name, shift(-((new Date().getDay() - i + 7) % 7))]));
+  if (q.length > 1 || q > '\x7f') {
+    const list = weekdays.find((l) => l.some((name) => name.startsWith(q))) ?? [];
+    list.forEach((name, i) => name.startsWith(q) && out.push([name, shift(-((new Date().getDay() - i + 7) % 7))]));
+  }
   let m;
   if ((m = /^(\d{4})-(\d\d?)-(\d\d?)$/.exec(q))) out.push([q, new Date(+m[1], m[2] - 1, +m[3])]);
-  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-  if ((m = /^(\d\d?) ([a-z]{3})[a-z]*(?: (\d{4}))?$/.exec(q)) && months.includes(m[2]))
-    out.push([q, new Date(m[3] ? +m[3] : new Date().getFullYear(), months.indexOf(m[2]), +m[1])]);
+  if ((m = /^(?:(\d{4})[\u5e74\ub144] ?)?(\d\d?)[\u6708\uc6d4] ?(\d\d?)[\u65e5\uc77c]?$/.exec(q))) out.push([q, new Date(m[1] ? +m[1] : year, m[2] - 1, +m[3])]);
+  if ((m = /^(\d\d?)\.? (?:de )?(\p{L}{3,})\.?(?: (?:de )?(\d{4}))?$/u.exec(q))) {
+    const list = months.find((l) => l.some((name) => name.startsWith(m[2])));
+    if (list) out.push([q, new Date(m[3] ? +m[3] : year, list.findIndex((name) => name.startsWith(m[2])), +m[1])]);
+  }
   return out.filter(([, d]) => !isNaN(d)).map(([name, d]) => ({ path: dayPath(ymd(d)), label: name, sub: label(dayPath(ymd(d))) }));
 }
 
 function results() {
-  $('results').innerHTML = hits.map((h, i) => `<li class="${i === hit ? 'on' : ''}"><a href="#${esc(enc(h.path))}">${esc(h.label)}<small>${esc(h.sub)}</small></a>${h.past ? `<button class="ghost" data-forget="${esc(h.path)}" aria-label="remove from history"><span>\u00d7</span></button>` : ''}</li>`).join('');
+  $('results').innerHTML = hits.map((h, i) => `<li class="${i === hit ? 'on' : ''}"><a href="#${esc(enc(h.path))}">${esc(h.label)}<small>${esc(h.sub)}</small></a>${h.past ? `<button class="ghost" data-forget="${esc(h.path)}" aria-label="${esc(t('remove from history'))}"><span>\u00d7</span></button>` : ''}</li>`).join('');
   $('results').children[hit]?.scrollIntoView({ block: 'nearest' });
 }
 
@@ -1680,7 +1727,7 @@ $('query').addEventListener('input', async () => {
   hit = 0;
   if (!q) {
     // Nothing typed: the days around now, then where you were last.
-    hits = daysFor('to').concat(daysFor('yesterday'), recent.filter((p) => files.has(p)).map((p) => ({ path: p, label: label(p), sub: p, past: true })));
+    hits = near.flatMap(([name]) => daysFor(name)).concat(recent.filter((p) => files.has(p)).map((p) => ({ path: p, label: label(p), sub: p, past: true })));
     return results();
   }
   const names = [...files.keys()].filter((p) => !/\/note\.md$/.test(p) || !dayOf(p)).filter((p) => words.every((w) => `${p} ${titles[p] ?? ''}`.toLowerCase().includes(w))).sort().reverse().slice(0, 8);
@@ -1728,7 +1775,7 @@ function find() {
 }
 $('palette').addEventListener('close', marks);
 $('go-search').onclick = find;
-$('keys').textContent = `${KEY}K find \u00b7 ${KEY}\\ side pane \u00b7 ${KEY}< ${KEY}> day before, day after \u00b7 ${KEY}\u21b5 tick a box \u00b7 ${KEY}Z undo, without end`;
+$('keys').textContent = t('%1$@K find \u00b7 %1$@\\ side pane \u00b7 %1$@< %1$@> day before, day after \u00b7 %1$@\u21b5 tick a box \u00b7 %1$@Z undo, without end', KEY);
 
 // Shortcuts that work anywhere on the page.
 addEventListener('keydown', (e) => {

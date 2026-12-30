@@ -1280,12 +1280,12 @@ final class FormatBar: UIView, UIScrollViewDelegate {
             stack.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
         ])
         let items: [(String, String, () -> Void)] = [
-            ("bold", "bold", { core.bold() }), ("italic", "italic", { core.italic() }), ("underline", "underline", { core.underline() }),
-            ("number", "heading", { core.heading() }), ("checkmark.square", "to-do", { core.todo() }), ("list.bullet", "list", { core.list() }),
-            ("chevron.left.forwardslash.chevron.right", "code", { core.code() }),
-            ("decrease.indent", "indent less", { core.tab(back: true) }), ("increase.indent", "indent more", { core.tab(back: false) }),
-            ("arrow.uturn.backward", "undo", { core.undo() }), ("arrow.uturn.forward", "redo", { core.undo(forward: true) }),
-            ("keyboard.chevron.compact.down", "hide keyboard", { [weak view] in view?.resignFirstResponder() }),
+            ("bold", String(localized: "bold"), { core.bold() }), ("italic", String(localized: "italic"), { core.italic() }), ("underline", String(localized: "underline"), { core.underline() }),
+            ("number", String(localized: "heading"), { core.heading() }), ("checkmark.square", String(localized: "to-do"), { core.todo() }), ("list.bullet", String(localized: "list"), { core.list() }),
+            ("chevron.left.forwardslash.chevron.right", String(localized: "code"), { core.code() }),
+            ("decrease.indent", String(localized: "indent less"), { core.tab(back: true) }), ("increase.indent", String(localized: "indent more"), { core.tab(back: false) }),
+            ("arrow.uturn.backward", String(localized: "undo"), { core.undo() }), ("arrow.uturn.forward", String(localized: "redo"), { core.undo(forward: true) }),
+            ("keyboard.chevron.compact.down", String(localized: "hide keyboard"), { [weak view] in view?.resignFirstResponder() }),
         ]
         for (i, item) in items.enumerated() {
             actions.append(item.2)

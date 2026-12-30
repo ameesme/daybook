@@ -139,11 +139,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let model = AppModel.shared
         while let path = model.missing {
             let alert = NSAlert()
-            alert.messageText = "the notes folder is not there"
-            alert.informativeText = path.isEmpty ? "connect the drive it is on, or pick the folder again." : "daybook kept your notes in \(path). connect the drive it is on, or pick the folder again."
-            alert.addButton(withTitle: "look again")
-            alert.addButton(withTitle: "pick a folder\u{2026}")
-            alert.addButton(withTitle: "quit")
+            alert.messageText = String(localized: "the notes folder is not there")
+            alert.informativeText = path.isEmpty ? String(localized: "connect the drive it is on, or pick the folder again.") : String(localized: "daybook kept your notes in \(path). connect the drive it is on, or pick the folder again.")
+            alert.addButton(withTitle: String(localized: "look again"))
+            alert.addButton(withTitle: String(localized: "pick a folder\u{2026}"))
+            alert.addButton(withTitle: String(localized: "quit"))
             switch alert.runModal() {
             case .alertFirstButtonReturn: model.findFolder()
             case .alertSecondButtonReturn: if let url = pickFolder() { model.choose(folder: url) }
@@ -204,10 +204,10 @@ final class FileWindows: NSObject, NSWindowDelegate {
         doc.save()
         if !doc.dirty { return true }
         let alert = NSAlert()
-        alert.messageText = "\(doc.name) could not be saved"
+        alert.messageText = String(localized: "\(doc.name) could not be saved")
         alert.informativeText = doc.note
-        alert.addButton(withTitle: "keep it open")
-        alert.addButton(withTitle: "close without saving")
+        alert.addButton(withTitle: String(localized: "keep it open"))
+        alert.addButton(withTitle: String(localized: "close without saving"))
         return alert.runModal() == .alertSecondButtonReturn
     }
 
@@ -244,7 +244,7 @@ struct FileView: View {
                     Text(folder).foregroundStyle(Color.dim).lineLimit(1).truncationMode(.head)
                 }
                 Spacer(minLength: 0)
-                SaveState(text: doc.note.isEmpty ? (doc.dirty ? "saving" : "saved") : doc.note).frame(height: Theme.ctl)
+                SaveState(text: doc.note.isEmpty ? (doc.dirty ? SaveState.saving : SaveState.saved) : doc.note).frame(height: Theme.ctl)
                 if model.ready {
                     Button("import") {
                         if model.adopt(doc) { NSApp.keyWindow?.close() }

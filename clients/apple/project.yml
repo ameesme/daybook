@@ -6,8 +6,11 @@ options:
     iOS: "18.0"
     watchOS: "11.0"
   createIntermediateGroups: true
+  developmentLanguage: en
 settings:
   base:
+    SWIFT_EMIT_LOC_STRINGS: YES
+    LOCALIZATION_PREFERS_STRING_CATALOGS: YES
     SWIFT_VERSION: "5.0"
     DEVELOPMENT_TEAM: LD5Z3FL7JH
     MARKETING_VERSION: "1.0"
@@ -58,6 +61,7 @@ targets:
       - path: Core/Syntax.swift
       - path: Core/Paths.swift
       - path: Resources/Assets.xcassets
+      - path: Resources/Localizable.xcstrings
       - path: Glance
     settings:
       base:
@@ -77,6 +81,7 @@ targets:
       - path: Core
       - path: Watch
       - path: Resources/Assets.xcassets
+      - path: Resources/Localizable.xcstrings
     dependencies:
       - target: daybookWatchWidgets
     settings:
@@ -102,6 +107,7 @@ targets:
       - path: Core/Syntax.swift
       - path: Core/Paths.swift
       - path: Resources/Assets.xcassets
+      - path: Resources/Localizable.xcstrings
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: me.amees.daybook.watchkitapp.widgets

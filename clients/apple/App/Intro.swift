@@ -130,9 +130,9 @@ private struct Slide {
     let length: Double
 
     static let all = [
-        Slide(art: .note, title: "make daily notes", line: "a fresh page every day, in plain markdown", length: 5),
-        Slide(art: .sync, title: "reliably in sync", line: "across your iPhone, iPad and Mac", length: 1.8),
-        Slide(art: .home, title: "self hosted or iCloud", line: "a safe place for your notes", length: 1.5),
+        Slide(art: .note, title: String(localized: "make daily notes"), line: String(localized: "a fresh page every day, in plain markdown"), length: 5),
+        Slide(art: .sync, title: String(localized: "reliably in sync"), line: String(localized: "across your iPhone, iPad and Mac"), length: 1.8),
+        Slide(art: .home, title: String(localized: "self hosted or iCloud"), line: String(localized: "a safe place for your notes"), length: 1.5),
     ]
 }
 
@@ -261,16 +261,15 @@ private struct NoteArt: View {
 
     private static let weekday: String = {
         let format = DateFormatter()
-        format.locale = Locale(identifier: "en_US_POSIX")
-        format.dateFormat = "EEEE"
-        return format.string(from: Date()).lowercased()
+        format.dateFormat = "cccc"
+        return AppModel.styled(format.string(from: Date()))
     }()
 
     private static let lines = [
         Line(pieces: [Piece(text: "# ", mark: true, bold: true), Piece(text: weekday, bold: true)], size: 30),
-        Line(pieces: [Piece(text: "- [ ] ", mark: true), Piece(text: "call mum")], todo: true),
-        Line(pieces: [Piece(text: "- [ ] ", mark: true), Piece(text: "buy film")], todo: true),
-        Line(pieces: [Piece(text: "off to a "), Piece(text: "**", mark: true), Piece(text: "good", bold: true), Piece(text: "**", mark: true), Piece(text: " start")]),
+        Line(pieces: [Piece(text: "- [ ] ", mark: true), Piece(text: String(localized: "call mum"))], todo: true),
+        Line(pieces: [Piece(text: "- [ ] ", mark: true), Piece(text: String(localized: "buy film"))], todo: true),
+        Line(pieces: [Piece(text: String(localized: "off to a ")), Piece(text: "**", mark: true), Piece(text: String(localized: "good"), bold: true), Piece(text: "**", mark: true), Piece(text: String(localized: " start"))]),
     ]
 
     private static let key = 0.048

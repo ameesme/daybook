@@ -359,9 +359,9 @@ actor CloudRemote: Remote {
     }
 
     func trouble(refused: Int) async -> String? {
-        if refused > 0 { return refused == 1 ? "1 note is not synced" : "\(refused) notes are not synced" }
+        if refused > 0 { return refused == 1 ? String(localized: "1 note is not synced") : String(localized: "\(refused) notes are not synced") }
         let count = index.unreadable?.count ?? 0
-        return count == 0 ? nil : count == 1 ? "1 note in iCloud cannot be read" : "\(count) notes in iCloud cannot be read"
+        return count == 0 ? nil : count == 1 ? String(localized: "1 note in iCloud cannot be read") : String(localized: "\(count) notes in iCloud cannot be read")
     }
 
     // The bookmark is too old: read everything. Notes that vanished without a trace mean the store was made anew.
@@ -433,18 +433,18 @@ actor CloudRemote: Remote {
         case .refused(let why):
             throw APIError.server(why, 400)
         case .conflict, .none:
-            do { try await refresh(path) } catch CloudError.unreadable { throw APIError.server("the one in iCloud cannot be read", 409) }
+            do { try await refresh(path) } catch CloudError.unreadable { throw APIError.server(String(localized: "the one in iCloud cannot be read"), 409) }
             return nil
         }
     }
 
     func put(_ path: String, base: String, _ data: Data) async throws -> PutResult {
-        guard VaultPath.clean(path) == path else { throw APIError.server("that name cannot be synced", 400) }
+        guard VaultPath.clean(path) == path else { throw APIError.server(String(localized: "that name cannot be synced"), 400) }
         let sent = sha256hex(data)
         return try await exclusive {
             try stash(data, sent)
             for _ in 0..<6 {
-                if let other = clash(path) { throw APIError.server("\(other) differs only by case", 409) }
+                if let other = clash(path) { throw APIError.server(String(localized: "\(other) differs only by case"), 409) }
                 let head = index.notes[path], current = head?.hash ?? ""
                 if let head, current == sent {
                     confirmed(path)
@@ -453,7 +453,7 @@ actor CloudRemote: Remote {
                 var body = data, hash = sent, overlap = false
                 if !current.isEmpty, current != base {
                     guard let theirs = stashed(current) else {
-                        do { try await refresh(path) } catch CloudError.unreadable { throw APIError.server("the one in iCloud cannot be read", 409) }
+                        do { try await refresh(path) } catch CloudError.unreadable { throw APIError.server(String(localized: "the one in iCloud cannot be read"), 409) }
                         continue
                     }
                     // A save whose answer got lost: what is there was made here, so merge from what it was made of.
@@ -491,10 +491,10 @@ actor CloudRemote: Remote {
             let copy = "\(stem) \(n)" + (ext.isEmpty ? "" : "." + ext)
             if let entry = index.notes[copy], entry.hash == hash { return true }
             if known(copy) != nil { continue }
-            guard VaultPath.clean(copy) == copy else { throw APIError.server("changed in two places", 409) }
+            guard VaultPath.clean(copy) == copy else { throw APIError.server(String(localized: "changed in two places"), 409) }
             return try await write(copy, data, hash) != nil
         }
-        throw APIError.server("changed in two places", 409)
+        throw APIError.server(String(localized: "changed in two places"), 409)
     }
 
     // A delete leaves an empty record behind: iCloud deletes without looking, and an edit has to win from a delete.

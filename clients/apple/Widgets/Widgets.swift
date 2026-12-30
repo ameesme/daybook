@@ -19,7 +19,7 @@ struct Moment: TimelineEntry {
 
 struct Provider: TimelineProvider {
     func placeholder(in context: Context) -> Moment {
-        Moment(date: .now, items: [("water the plants", true), ("pick up the film", false), ("book the ferry", false)].enumerated().map {
+        Moment(date: .now, items: [(String(localized: "water the plants"), true), (String(localized: "pick up the film"), false), (String(localized: "book the ferry"), false)].enumerated().map {
             TodoItem(path: "", nth: $0.offset, text: $0.element.0, done: $0.element.1)
         })
     }
@@ -69,7 +69,7 @@ struct TodayView: View {
             } else if moment.left.isEmpty {
                 Image(systemName: "checkmark")
             } else {
-                Text("\(moment.left.count)")
+                Text(verbatim: "\(moment.left.count)")
             }
         }
         .gaugeStyle(.accessoryCircularCapacity)
@@ -77,7 +77,7 @@ struct TodayView: View {
     }
 
     private var line: String {
-        guard let next = moment.left.first else { return moment.items.isEmpty ? moment.lines.first ?? "a fresh page" : "all done" }
+        guard let next = moment.left.first else { return moment.items.isEmpty ? moment.lines.first ?? String(localized: "a fresh page") : String(localized: "all done") }
         return moment.left.count > 1 ? "\(next.plain) +\(moment.left.count - 1)" : next.plain
     }
 
@@ -102,7 +102,7 @@ struct TodayView: View {
         case .accessoryInline: Text(line)
         #if os(watchOS)
         case .accessoryCorner:
-            Text("\(moment.left.count)").font(.title2.bold()).widgetLabel(line)
+            Text(verbatim: "\(moment.left.count)").font(.title2.bold()).widgetLabel(line)
         #else
         default: Sheet(moment: moment, family: family)
         #endif
@@ -151,7 +151,7 @@ private struct Sheet: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("today").font(font(20, bold: true)).kerning(-0.6)
                 Spacer(minLength: 0)
-                if moment.left.count > room { Text("+\(moment.left.count - room)").font(font(13)).opacity(0.55) }
+                if moment.left.count > room { Text(verbatim: "+\(moment.left.count - room)").font(font(13)).opacity(0.55) }
             }
             if moment.items.isEmpty, moment.lines.isEmpty { Text("a fresh page.").opacity(0.55) }
             ForEach(moment.sorted.prefix(room)) { row($0) }

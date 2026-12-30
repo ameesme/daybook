@@ -1,0 +1,100 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSLocalNetworkUsageDescription" : {
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook talks to the server on your network that keeps your notes."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook praat met de server op je netwerk waar je notities op staan."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook spricht mit dem Server in deinem Netzwerk, auf dem deine Notizen liegen."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook parle au serveur de ton réseau qui garde tes notes."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook habla con el servidor de tu red que guarda tus notas."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook parla con il server della tua rete che custodisce le tue note."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "o daybook conversa com o servidor da sua rede que guarda suas notas."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook łączy się z serwerem w twojej sieci, na którym są twoje notatki."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook звертається до сервера у твоїй мережі, де лежать твої нотатки."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook подключается к серверу в твоей сети, на котором хранятся твои заметки."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook, ağında notlarını saklayan sunucuyla iletişim kurar."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "メモを保管している、ネットワーク上のサーバーに接続するために使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "메모를 보관하는 네트워크의 서버와 통신하는 데 사용해요."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook 需要连接你网络中存放笔记的服务器。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "daybook 需要連接你網路中存放筆記的伺服器。"
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}

@@ -64,10 +64,10 @@ enum APIError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .badURL: return "that is not a server address"
-        case .notFound: return "not found"
-        case .unauthorized(let msg): return msg.isEmpty ? "this device is not paired" : msg
-        case .server(let msg, let code): return msg.isEmpty ? "server error \(code)" : msg
+        case .badURL: return String(localized: "that is not a server address")
+        case .notFound: return String(localized: "not found")
+        case .unauthorized(let msg): return msg.isEmpty ? String(localized: "this device is not paired") : msg
+        case .server(let msg, let code): return msg.isEmpty ? String(localized: "server error \(code)") : msg
         }
     }
 }

@@ -15,7 +15,7 @@ extension Remote {
     func ahead(_ files: [(path: String, data: Data)]) async throws -> [String: PutResult] { [:] }
     func tidy(keeping: Set<String>) async {}
     func trouble(refused: Int) async -> String? {
-        refused == 0 ? nil : refused == 1 ? "1 note is not synced" : "\(refused) notes are not synced"
+        refused == 0 ? nil : refused == 1 ? String(localized: "1 note is not synced") : String(localized: "\(refused) notes are not synced")
     }
 }
 

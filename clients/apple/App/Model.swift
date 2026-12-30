@@ -81,7 +81,7 @@ final class Doc: Identifiable {
             diskHash = ""
             text = ""
             binary = unread
-            if unread { note = "this file cannot be read right now" }
+            if unread { note = String(localized: "this file cannot be read right now") }
         }
         mtime = stamp()
         version += 1
@@ -149,7 +149,7 @@ final class Doc: Identifiable {
                 let both = Merge.three(base, theirs, data)
                 data = both.merged
                 text = String(decoding: data, as: UTF8.self)
-                if both.overlap { note = "changed by another program too, both versions kept" }
+                if both.overlap { note = String(localized: "changed by another program too, both versions kept") }
                 version += 1
                 editor?.sync()
             } else if diskHash.isEmpty, text.isEmpty {
@@ -418,8 +418,8 @@ final class AppModel {
         hooks.busy = { [weak self] path in self?.docs[path].map { $0.dirty || $0.composing } ?? false }
         hooks.changed = { [weak self] paths in self?.changed(paths) }
         hooks.listing = { [weak self] listing in self?.list(listing) }
-        hooks.overlap = { [weak self] path in self?.docs[path]?.note = "merged with another device, both versions kept" }
-        hooks.refused = { [weak self] path, message in self?.docs[path]?.note = "not synced: " + message }
+        hooks.overlap = { [weak self] path in self?.docs[path]?.note = String(localized: "merged with another device, both versions kept") }
+        hooks.refused = { [weak self] path, message in self?.docs[path]?.note = String(localized: "not synced: \(message)") }
         hooks.status = { [weak self] message in
             self?.offline = message
             if message == nil { self?.synced = Date() }
@@ -622,7 +622,7 @@ final class AppModel {
         if route == .fresh || route == .settings { return "" }
         if let offline { return offline }
         if let note = docs.first(where: { !$0.note.isEmpty })?.note { return note }
-        return pending || docs.contains(where: { $0.dirty }) ? "saving" : "saved"
+        return pending || docs.contains(where: { $0.dirty }) ? SaveState.saving : SaveState.saved
     }
 
     func docs(for route: Route) -> [Doc] {
@@ -860,7 +860,7 @@ final class AppModel {
             freshDoc = nil
             if route == .fresh { closeNote() }
             let written = doc.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !written.isEmpty, written != "#" { bin(Binned(doc: doc, name: "the new note", size: 0, hash: "", route: was, fresh: true)) }
+            if !written.isEmpty, written != "#" { bin(Binned(doc: doc, name: String(localized: "the new note"), size: 0, hash: "", route: was, fresh: true)) }
             return
         }
         guard let path = doc.path, doc.url != nil else { return }
@@ -1063,6 +1063,7 @@ final class AppModel {
 
     // The day as this device's region writes it, with the weekday set off by a comma.
     static func long(_ day: Day) -> String {
+        if !english { return format(day, "EEEEdMMMM") }
         let week = DateFormatter(), rest = DateFormatter()
         week.calendar = Day.calendar
         rest.calendar = Day.calendar
@@ -1071,11 +1072,30 @@ final class AppModel {
         return (week.string(from: day.date) + ", " + rest.string(from: day.date)).lowercased()
     }
 
+    private static let yearRx = Rx(#"\s[\x{433}\x{440}]\.$"#)
+    nonisolated private static func straight(_ text: String) -> String { text.replacingOccurrences(of: "\u{2019}", with: "'").replacingOccurrences(of: "\u{2bc}", with: "'") }
+
+    // The language the app is shown in, which is not always the one of the device.
+    static let english = Locale.current.language.languageCode == .english
+
+    // Lowercase like everything else here, except in German, where nouns keep their capital.
+    static func styled(_ text: String) -> String {
+        Locale.current.language.languageCode == .german ? text : text.lowercased(with: .current)
+    }
+
     static func format(_ day: Day, _ pattern: String) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "en_GB")
-        f.dateFormat = pattern
-        return f.string(from: day.date).lowercased()
+        f.calendar = Day.calendar
+        if english {
+            f.locale = Locale(identifier: "en_GB")
+            f.dateFormat = pattern
+        } else {
+            f.setLocalizedDateFormatFromTemplate(pattern)
+            // A weekday keeps the form it has on its own.
+            f.dateFormat = f.dateFormat.replacingOccurrences(of: "EEEE", with: "cccc")
+        }
+        // A year needs no word behind it, as Russian and Ukrainian would have it.
+        return styled(yearRx.replace(f.string(from: day.date), with: ""))
     }
 
     func label(_ path: String) -> String {
@@ -1089,22 +1109,43 @@ final class AppModel {
     }
 
     private static let isoRx = Rx(#"^(\d{4})-(\d\d?)-(\d\d?)$"#)
-    private static let spokenRx = Rx(#"^(\d\d?) ([a-z]{3})[a-z]*(?: (\d{4}))?$"#)
+    private static let spokenRx = Rx(#"^(\d\d?)\.? (?:de )?(\p{L}{3,})\.?(?: (?:de )?(\d{4}))?$"#)
+    private static let signedRx = Rx(#"^(?:(\d{4})[\x{5e74}\x{b144}] ?)?(\d\d?)[\x{6708}\x{c6d4}] ?(\d\d?)[\x{65e5}\x{c77c}]?$"#)
+
+    private static let near: [(String, Int)] = [(String(localized: "today"), 0), (String(localized: "tomorrow"), 1), (String(localized: "yesterday"), -1)]
+
+    // The names of days and months in the language of the app, and in English.
+    private static let names: (weekdays: [[String]], months: [[String]]) = {
+        let own = DateFormatter(), plain = DateFormatter()
+        plain.locale = Locale(identifier: "en_GB")
+        let all = english ? [plain] : [own, plain]
+        func low(_ lists: [[String]?]) -> [[String]] { lists.compactMap { $0?.map { straight($0.lowercased()) } } }
+        return (low(all.map(\.standaloneWeekdaySymbols) + all.map(\.shortStandaloneWeekdaySymbols)), low(all.flatMap { [$0.monthSymbols, $0.standaloneMonthSymbols, $0.shortMonthSymbols] }))
+    }()
 
     // Reads a query as a day, if it is one: today, fri, 24 dec, 2026-12-24.
     func days(for q: String) -> [Hit] {
         var out: [(String, Day)] = []
         let today = Day.today
-        for (name, d) in [("today", 0), ("yesterday", -1), ("tomorrow", 1)] where name.hasPrefix(q) { out.append((name, today.adding(days: d))) }
-        let week = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"]
+        let q = AppModel.straight(q)
+        for (name, d) in AppModel.near where AppModel.straight(name).hasPrefix(q) { out.append((name, today.adding(days: d))) }
         let weekday = Day.calendar.component(.weekday, from: today.date) - 1
-        for (i, name) in week.enumerated() where q.count > 1 && name.hasPrefix(q) { out.append((name, today.adding(days: -((weekday - i + 7) % 7)))) }
+        if q.count > 1 || q.first?.isASCII == false {
+            for week in AppModel.names.weekdays {
+                let found = week.enumerated().filter { $0.element.hasPrefix(q) }
+                for (i, name) in found { out.append((name, today.adding(days: -((weekday - i + 7) % 7)))) }
+                if !found.isEmpty { break }
+            }
+        }
         let s = q as NSString
         if let m = AppModel.isoRx.first(s), let y = Int(s.substring(with: m.range(at: 1))), let mo = Int(s.substring(with: m.range(at: 2))), let d = Int(s.substring(with: m.range(at: 3))) {
             out.append((q, Day(y: y, m: mo, d: d)))
         }
-        let months = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
-        if let m = AppModel.spokenRx.first(s), let mo = months.firstIndex(of: s.substring(with: m.range(at: 2))), let d = Int(s.substring(with: m.range(at: 1))) {
+        if let m = AppModel.signedRx.first(s), let mo = Int(s.substring(with: m.range(at: 2))), let d = Int(s.substring(with: m.range(at: 3))) {
+            let y = m.range(at: 1).location == NSNotFound ? today.y : Int(s.substring(with: m.range(at: 1))) ?? today.y
+            out.append((q, Day(y: y, m: mo, d: d)))
+        }
+        if let m = AppModel.spokenRx.first(s), let mo = month(s.substring(with: m.range(at: 2))), let d = Int(s.substring(with: m.range(at: 1))) {
             let y = m.range(at: 3).location == NSNotFound ? today.y : Int(s.substring(with: m.range(at: 3))) ?? today.y
             out.append((q, Day(y: y, m: mo + 1, d: d)))
         }
@@ -1113,11 +1154,18 @@ final class AppModel {
         }
     }
 
-    var settingsHit: Hit { Hit(route: .settings, label: "settings", sub: "devices, statistics") }
+    private func month(_ word: String) -> Int? {
+        for names in AppModel.names.months {
+            if let i = names.firstIndex(where: { $0.hasPrefix(word) }) { return i }
+        }
+        return nil
+    }
+
+    var settingsHit: Hit { Hit(route: .settings, label: String(localized: "settings"), sub: String(localized: "devices, statistics")) }
 
     func quickHits(_ q: String) -> [Hit] {
         if q.isEmpty {
-            return days(for: "to") + days(for: "yesterday") + recent.filter { files[$0] != nil }.map {
+            return AppModel.near.flatMap { days(for: $0.0) } + recent.filter { files[$0] != nil }.map {
                 var seen = hit($0)
                 seen.past = true
                 return seen

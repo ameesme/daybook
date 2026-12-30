@@ -148,20 +148,20 @@ private struct Stage<Content: View, Actions: View>: View {
 enum Home: CaseIterable {
     case icloud, own
 
-    var title: String { self == .own ? "self hosted" : "iCloud" }
+    var title: String { self == .own ? String(localized: "self hosted") : "iCloud" }
 
     var icon: String { self == .own ? "server.rack" : "icloud" }
 
     var line: String {
         self == .own
-            ? "you run the daybook server yourself, on Home Assistant or anything with Docker."
-            : "your notes sync through the iCloud account on this device."
+            ? String(localized: "you run the daybook server yourself, on Home Assistant or anything with Docker.")
+            : String(localized: "your notes sync through the iCloud account on this device.")
     }
 
     var points: [String] {
         self == .own
-            ? ["your notes in any browser too", "sharing", "needs a machine that stays on"]
-            : ["nothing to set up", "only works on Apple devices", "no notes on the web, no sharing"]
+            ? [String(localized: "your notes in any browser too"), String(localized: "sharing"), String(localized: "needs a machine that stays on")]
+            : [String(localized: "nothing to set up"), String(localized: "only works on Apple devices"), String(localized: "no notes on the web, no sharing")]
     }
 }
 
@@ -186,7 +186,7 @@ private struct HomeCard: View {
                 }
             }
             Spacer(minLength: 0)
-            Button("continue with \(home.title)", action: choose)
+            Button(home == .own ? "continue with self hosted" : "continue with iCloud", action: choose)
                 .buttonStyle(BigButton(outline: home == .own))
         }
         .font(.ui(15))
@@ -308,13 +308,13 @@ struct Onboarding: View {
     private func title(_ step: Step) -> String {
         switch step {
         case .intro, .home: return "daybook"
-        case .looking: return found == nil ? "looking for your daybook" : "there it is!"
-        case .server: return "server please"
-        case .code: return "code please"
-        case .name: return "name this device"
-        case .folder: return "a home for your notes"
-        case .icloud: return failed.isEmpty ? "saying hi to iCloud" : "no iCloud yet"
-        case .done: return "your daybook is ready"
+        case .looking: return found == nil ? String(localized: "looking for your daybook") : String(localized: "there it is!")
+        case .server: return String(localized: "server please")
+        case .code: return String(localized: "code please")
+        case .name: return String(localized: "name this device")
+        case .folder: return String(localized: "a home for your notes")
+        case .icloud: return failed.isEmpty ? String(localized: "saying hi to iCloud") : String(localized: "no iCloud yet")
+        case .done: return String(localized: "your daybook is ready")
         }
     }
 
@@ -426,9 +426,9 @@ struct Onboarding: View {
                 go(.code)
             } else {
                 #if os(iOS)
-                fail("nothing answers there. check the address and the port, and that daybook may use the local network: Settings, Privacy & Security, Local Network")
+                fail(String(localized: "nothing answers there. check the address and the port, and that daybook may use the local network: Settings, Privacy & Security, Local Network"))
                 #else
-                fail("nothing answers there. check the address and the port, 8750 unless you changed it")
+                fail(String(localized: "nothing answers there. check the address and the port, 8750 unless you changed it"))
                 #endif
             }
             busy = false
@@ -468,7 +468,7 @@ struct Onboarding: View {
             go(.done)
         } catch is CancellationError {
         } catch {
-            fail(error is URLError ? "this device is offline. connect it and try again." : error.localizedDescription)
+            fail(error is URLError ? String(localized: "this device is offline. connect it and try again.") : error.localizedDescription)
         }
     }
 
@@ -491,7 +491,7 @@ struct Onboarding: View {
             if let found {
                 Text(found.replacingOccurrences(of: "http://", with: "").replacingOccurrences(of: "https://", with: ""))
             } else {
-                Waiting(text: "asking around on this network")
+                Waiting(text: String(localized: "asking around on this network"))
             }
         case .server:
             Text("the address of the machine that keeps your notes.").foregroundStyle(Color.dim)
@@ -508,7 +508,7 @@ struct Onboarding: View {
             Text((folder ?? AppModel.defaultFolder).path).font(.mono(12)).lineLimit(2).truncationMode(.head).padding(.top, Theme.s)
             #endif
         case .icloud:
-            if failed.isEmpty { Waiting(text: "checking the account on this device") }
+            if failed.isEmpty { Waiting(text: String(localized: "checking the account on this device")) }
         case .done:
             Text("have a good day").foregroundStyle(Color.dim)
         }

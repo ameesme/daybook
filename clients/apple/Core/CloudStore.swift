@@ -46,14 +46,14 @@ enum CloudError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .signedOut: return "sign in to iCloud in Settings to sync"
-        case .unavailable: return "iCloud needs a look in Settings on this device"
-        case .otherAccount: return "these notes belong to another iCloud account"
-        case .gone: return "gone from iCloud, still on this device"
-        case .full: return "iCloud is full, kept on this device"
-        case .unreadable: return "a note in iCloud cannot be read"
-        case .refused(let why): return "iCloud says no: " + why
-        case .expired, .keysReset, .busy: return "iCloud is busy, kept on this device"
+        case .signedOut: return String(localized: "sign in to iCloud in Settings to sync")
+        case .unavailable: return String(localized: "iCloud needs a look in Settings on this device")
+        case .otherAccount: return String(localized: "these notes belong to another iCloud account")
+        case .gone: return String(localized: "gone from iCloud, still on this device")
+        case .full: return String(localized: "iCloud is full, kept on this device")
+        case .unreadable: return String(localized: "a note in iCloud cannot be read")
+        case .refused(let why): return String(localized: "iCloud says no: \(why)")
+        case .expired, .keysReset, .busy: return String(localized: "iCloud is busy, kept on this device")
         }
     }
 }

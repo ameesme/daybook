@@ -20,12 +20,12 @@ enum SyncError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .otherVault: return "this folder is already in sync with other notes"
-        case .emptied: return "the notes folder was replaced, so nothing is synced. put it back or restart daybook"
-        case .unread: return "part of the notes folder cannot be read"
-        case .vanished: return "many notes are gone at once, looking again"
-        case .missing: return "the notes folder is gone"
-        case .garbled: return "a note arrived damaged, trying again"
+        case .otherVault: return String(localized: "this folder is already in sync with other notes")
+        case .emptied: return String(localized: "the notes folder was replaced, so nothing is synced. put it back or restart daybook")
+        case .unread: return String(localized: "part of the notes folder cannot be read")
+        case .vanished: return String(localized: "many notes are gone at once, looking again")
+        case .missing: return String(localized: "the notes folder is gone")
+        case .garbled: return String(localized: "a note arrived damaged, trying again")
         }
     }
 }
@@ -197,8 +197,8 @@ actor Syncer {
     }
 
     private func describe(_ error: Error) -> String {
-        if error is URLError { return "offline, kept on this device" }
-        if case APIError.unauthorized = error { return "this device is no longer paired with the server" }
+        if error is URLError { return String(localized: "offline, kept on this device") }
+        if case APIError.unauthorized = error { return String(localized: "this device is no longer paired with the server") }
         return error.localizedDescription
     }
 
@@ -375,7 +375,7 @@ actor Syncer {
         }
         for path in all.keys where here[path] == nil && rejected[path] == nil {
             rejected[path] = "folder"
-            await hooks.refused(path, "its folder has to be called \"\(path.split(separator: "/")[0].lowercased())\"")
+            await hooks.refused(path, String(localized: "its folder has to be called \"\(path.split(separator: "/")[0].lowercased())\""))
         }
         if !full {
             do { try await ahead(here) } catch CloudError.full { full = true } catch CloudError.refused(let why) { failure = CloudError.refused(why) }
@@ -389,7 +389,7 @@ actor Syncer {
             let was = Seen(mtime: mtime, size: size, agreed: agreed)
             if seen[path] == was, Date().timeIntervalSince(mtime) > 2 { continue }
             if size > Int64(VaultPath.maxSize) {
-                if rejected[path] == nil { await hooks.refused(path, "too large, 16 MB is the most") }
+                if rejected[path] == nil { await hooks.refused(path, String(localized: "too large, 16 MB is the most")) }
                 rejected[path] = "large"
                 continue
             }

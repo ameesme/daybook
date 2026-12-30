@@ -33,7 +33,7 @@ struct BookRow: Identifiable {
                 if model.openFolders.contains(id) { level(id, depth + 1) }
             }
             // No note is called this: a name cannot hold a colon.
-            if carrying, prefix.hasPrefix("book/") { out.append(BookRow(id: prefix + ":new", name: "new folder", depth: depth, fresh: true)) }
+            if carrying, prefix.hasPrefix("book/") { out.append(BookRow(id: prefix + ":new", name: String(localized: "new folder"), depth: depth, fresh: true)) }
             let notes = here.filter { !$0.contains("/") }.map { file in
                 let title = model.titles[prefix + file] ?? ""
                 return BookRow(id: prefix + file, name: title.isEmpty ? VaultPath.stem(file) : title, depth: depth, path: prefix + file)
@@ -81,7 +81,7 @@ final class BookDrag {
     // What to call the place it would land in, once that is somewhere else.
     var place: String? {
         guard up, let held, making || target != held.home else { return nil }
-        return making ? "new folder" : target.split(separator: "/").last.map(String.init)
+        return making ? String(localized: "new folder") : target.split(separator: "/").last.map(String.init)
     }
 
     func canLift(at y: CGFloat) -> Bool { held == nil && row(at: y)?.1.fresh == false }

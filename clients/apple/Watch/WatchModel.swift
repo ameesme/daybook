@@ -129,7 +129,7 @@ final class WatchModel: NSObject {
             show(glance)
         } catch {
             if change { session.transferUserInfo(message) }
-            trouble = change ? "your phone gets this as soon as it is near" : nil
+            trouble = change ? String(localized: "your phone gets this as soon as it is near") : nil
         }
     }
 
@@ -202,13 +202,13 @@ final class WatchModel: NSObject {
         defer { joining = false }
         let session = WCSession.default
         guard await reach(session) else {
-            trouble = "open daybook on your phone and try again"
+            trouble = String(localized: "open daybook on your phone and try again")
             return
         }
         do {
             let reply = try await ask(session, ["join": true])
             guard let glance = reply.glance else {
-                trouble = reply.error ?? "set up daybook on your phone first"
+                trouble = reply.error ?? String(localized: "set up daybook on your phone first")
                 return
             }
             if reply.cloud { await joinCloud() }
@@ -242,7 +242,7 @@ final class WatchModel: NSObject {
             } errorHandler: { end(.failure($0)) }
             // A phone that is reachable may still never answer.
             DispatchQueue.global().asyncAfter(deadline: .now() + 20) {
-                end(.success(Reply(cloud: false, error: "your phone did not answer. open daybook there and try again")))
+                end(.success(Reply(cloud: false, error: String(localized: "your phone did not answer. open daybook there and try again"))))
             }
         }
     }

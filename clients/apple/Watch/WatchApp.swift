@@ -20,7 +20,7 @@ struct WatchApp: App {
 
 // Every page starts and ends at the edge of its title. A List would shrink its rows near the bottom and shift them.
 struct Page<Content: View>: View {
-    let title: String
+    let title: LocalizedStringKey
     @ViewBuilder let content: Content
 
     var body: some View {
@@ -40,7 +40,7 @@ struct JoinPage: View {
     var body: some View {
         Page(title: "daybook") {
             Text("today, on your wrist.").font(.headline)
-            Text(model.trouble ?? "open daybook on your phone, then connect.").foregroundStyle(.secondary).padding(.top, 4)
+            Text(model.trouble ?? String(localized: "open daybook on your phone, then connect.")).foregroundStyle(.secondary).padding(.top, 4)
             Button { Task { await model.join() } } label: {
                 Text(model.joining ? "connecting" : "connect").frame(maxWidth: .infinity)
             }
@@ -78,8 +78,8 @@ struct TodayPage: View {
                 Text(model.lines.joined(separator: "\n")).lineSpacing(3).foregroundStyle(.secondary).padding(.vertical, 9)
             }
             HStack(spacing: 8) {
-                TextFieldLink(prompt: Text("a task for today")) { Text("+ task").frame(maxWidth: .infinity) } onSubmit: { model.add($0, task: true) }
-                TextFieldLink(prompt: Text("a line for today")) { Text("+ line").frame(maxWidth: .infinity) } onSubmit: { model.add($0, task: false) }
+                TextFieldLink(prompt: Text("a task for today")) { Text("+ task").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) } onSubmit: { model.add($0, task: true) }
+                TextFieldLink(prompt: Text("a line for today")) { Text("+ line").lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity) } onSubmit: { model.add($0, task: false) }
             }
             .padding(.top, 12)
             if let trouble = model.trouble { Text(trouble).font(.footnote).foregroundStyle(.secondary).padding(.top, 12) }
