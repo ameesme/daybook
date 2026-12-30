@@ -20,28 +20,13 @@ final class Wrist: NSObject, WCSessionDelegate {
         try? WCSession.default.updateApplicationContext(["glance": data])
     }
 
-    @MainActor
-    private func sync() {
-        var task = UIBackgroundTaskIdentifier.invalid
-        let end = {
-            UIApplication.shared.endBackgroundTask(task)
-            task = .invalid
-        }
-        task = UIApplication.shared.beginBackgroundTask { end() }
-        Task {
-            await AppModel.shared.syncSoon()
-            AppModel.shared.glance()
-            end()
-        }
-    }
-
     func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
         Task { @MainActor in
             let model = AppModel.shared
             var reply = model.relay(message)
             guard message["join"] != nil, !reply.isEmpty else {
                 replyHandler(reply)
-                return sync()
+                return model.syncBehind()
             }
             if model.cloud {
                 reply["cloud"] = true
@@ -56,7 +41,7 @@ final class Wrist: NSObject, WCSessionDelegate {
     func session(_ session: WCSession, didReceiveUserInfo message: [String: Any]) {
         Task { @MainActor in
             _ = AppModel.shared.relay(message)
-            sync()
+            AppModel.shared.syncBehind()
         }
     }
 
@@ -80,11 +65,25 @@ extension AppModel {
         }
     }
 
-    // A task ticked in a widget, which may be showing an older note than the one that is here now.
-    func tick(_ item: TodoItem, done: Bool) async {
+    // The system redraws the widget once this returns, so the sync goes on without it.
+    func tick(_ item: TodoItem, done: Bool) {
         edit(item.path) { Todos.set($0, item, done: done) }
         glance()
-        await syncSoon()
+        syncBehind()
+    }
+
+    func syncBehind() {
+        var task = UIBackgroundTaskIdentifier.invalid
+        let end = {
+            UIApplication.shared.endBackgroundTask(task)
+            task = .invalid
+        }
+        task = UIApplication.shared.beginBackgroundTask { end() }
+        Task {
+            await syncSoon()
+            glance()
+            end()
+        }
     }
 
     // The system gives work in the background half a minute at most.

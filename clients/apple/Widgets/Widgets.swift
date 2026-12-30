@@ -123,6 +123,17 @@ struct Tight: LabelStyle {
 }
 
 #if os(iOS)
+private struct Tick: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: configuration.isOn ? "checkmark.square.fill" : "square").font(.system(size: 17))
+            configuration.label.strikethrough(configuration.isOn).lineLimit(1).opacity(configuration.isOn ? 0.55 : 1)
+            Spacer(minLength: 0)
+        }
+        .contentShape(Rectangle())
+    }
+}
+
 private struct Sheet: View {
     @Environment(\.widgetRenderingMode) private var mode
     let moment: Moment
@@ -133,17 +144,7 @@ private struct Sheet: View {
     private func font(_ size: CGFloat, bold: Bool = false) -> Font { .custom(bold ? "HelveticaNeue-Bold" : "HelveticaNeue", size: size) }
 
     private func row(_ item: TodoItem) -> some View {
-        Button(intent: TickTask(item)) {
-            HStack(spacing: 8) {
-                Image(systemName: item.done ? "checkmark.square.fill" : "square").font(.system(size: 17))
-                Text(item.plain).strikethrough(item.done).lineLimit(1).opacity(item.done ? 0.55 : 1)
-                Spacer(minLength: 0)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(item.plain)
-        .accessibilityValue(item.done ? "done" : "open")
+        Toggle(isOn: item.done, intent: TickTask(item)) { Text(item.plain) }.toggleStyle(Tick())
     }
 
     var body: some View {
