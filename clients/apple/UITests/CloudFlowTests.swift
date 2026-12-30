@@ -67,4 +67,45 @@ final class CloudFlowTests: XCTestCase {
         app.buttons["stop syncing"].firstMatch.tap()
         XCTAssertTrue(app.buttons["get started"].waitForExistence(timeout: 10))
     }
+
+    // Types on the keys themselves, because only those show and follow the shift the system sets.
+    private func press(_ word: String) {
+        for c in word {
+            let key = app.keyboards.firstMatch.keys[String(c)]
+            XCTAssertTrue(key.waitForExistence(timeout: 3), "\(c) of \(word)")
+            key.tap()
+        }
+    }
+
+    func testCCapitals() {
+        app.launchEnvironment["DAYBOOK_CLOUD"] = "memory"
+        pickICloud()
+        XCTAssertTrue(app.buttons["open today"].waitForExistence(timeout: 10))
+        sleep(1)
+        app.buttons["open today"].tap()
+        let note = app.textViews.firstMatch, keys = app.keyboards.firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        note.tap()
+        XCTAssertTrue(keys.waitForExistence(timeout: 10))
+        sleep(1)
+        // The test before this one leaves a list item in the note, and two returns end that list.
+        if !(note.value as? String ?? "").isEmpty { note.typeText("\n\n") }
+        for kind in ["to-do", "list", "plain"] {
+            if kind != "plain" { app.buttons[kind].firstMatch.tap() }
+            for word in ["Go", "Teh"] {
+                press(word)
+                keys.keys["space"].tap()
+                press("us")
+                keys.buttons["return"].tap()
+            }
+            press("No")
+            keys.keys["delete"].tap()
+            keys.keys["delete"].tap()
+            press("No")
+            keys.buttons["return"].tap()
+            keys.buttons["return"].tap()
+        }
+        let text = note.value as? String ?? ""
+        XCTAssertTrue(text.contains("- [ ] Go us\n- [ ] The us\n- [ ] No\n- Go us\n- The us\n- No\nGo us\nThe us\nNo"), text)
+    }
 }

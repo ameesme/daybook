@@ -13,6 +13,7 @@ protocol EditorHost: AnyObject {
     func stepped()
     func marked(_ on: Set<Format>)
     func coding(_ on: Bool)
+    func opening(_ on: Bool)
 }
 
 enum Format: Hashable {
@@ -39,6 +40,7 @@ final class EditorCore {
     private var walking: Task<Void, Never>?
     private var shown: Set<Format> = []
     private var coding = false
+    private var opening = false
 
     init(doc: Doc) {
         self.doc = doc
@@ -51,6 +53,8 @@ final class EditorCore {
         self.host = host
         doc.editor = self
         seen = -1
+        coding = false
+        opening = false
         sync()
     }
 
@@ -159,6 +163,11 @@ final class EditorCore {
         if code != coding {
             coding = code
             host?.coding(code)
+        }
+        let first = !code && !styler.plain && EditEngine.opening(ns, sel: sel)
+        if first != opening {
+            opening = first
+            host?.opening(first)
         }
         let on = formats()
         if on == shown { return }
@@ -483,6 +492,8 @@ final class MarkdownTextView: NSTextView, EditorHost, NSTextViewDelegate {
     func coding(_ on: Bool) {
         isAutomaticSpellingCorrectionEnabled = !on && NSSpellChecker.isAutomaticSpellingCorrectionEnabled
     }
+
+    func opening(_ on: Bool) {}
 
     override func setSpellingState(_ value: Int, range: NSRange) {
         if value != 0, core.doc.plain { return }
@@ -925,6 +936,14 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
         autocorrectionType = on ? .no : .default
         spellCheckingType = on ? .no : .default
         autocapitalizationType = on ? .none : .sentences
+        if isFirstResponder { reloadInputViews() }
+    }
+
+    // The system sees no start of a sentence behind a list marker, and then capitalizes one item and not the next.
+    func opening(_ on: Bool) {
+        let want: UITextAutocapitalizationType = on ? .words : autocapitalizationType == .none ? .none : .sentences
+        if want == autocapitalizationType { return }
+        autocapitalizationType = want
         if isFirstResponder { reloadInputViews() }
     }
 

@@ -458,4 +458,10 @@ final class TodosTests: XCTestCase {
         let day = Day(y: 2026, m: 12, d: 29), dir = day.dir
         XCTAssertEqual(Todos.paths(of: day, in: [dir + "a.md", dir + "note.md", dir + "x/b.md", dir + "p.png", "book/a.md"]), [dir + "note.md", dir + "a.md"])
     }
+
+    func testTheFirstWordOfAnItemIsItsOpening() {
+        func opening(_ s: String) -> Bool { EditEngine.opening(s as NSString, sel: NSRange(location: (s as NSString).length, length: 0)) }
+        for s in ["- ", "- [ ] ", "- [x] go", "\t- go", "1. ", "# go", "> ", "text\n- "] { XCTAssertTrue(opening(s), s) }
+        for s in ["", "go", "-", "- go ", "- [ ] go us", "- go\n", "a - b"] { XCTAssertFalse(opening(s), s) }
+    }
 }

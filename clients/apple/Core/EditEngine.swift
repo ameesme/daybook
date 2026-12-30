@@ -16,6 +16,7 @@ enum EditEngine {
 
     private static let listRx = Rx(#"^(\s*)([-*+] \[[ xX]\] |[-*+] |(\d+)([.)]) |> )(.*)$"#)
     private static let bulletStart = Rx(#"^(\s*)([-*+] )?"#)
+    private static let openingRx = Rx(#"^\s*(#{1,6}|[-*+]( \[[ xX]\])?|\d+[.)]|>) \S*$"#)
     private static let prefixRx = Rx(#"^(\s*)(#{1,6} |[-*+] \[[ xX]\] |[-*+] )?"#)
     private static let indentRx = Rx(#"^[ \t]*"#)
     private static let openRx = Rx(#"^([ \t]*)(`{3,})[\p{L}\p{N}+#-]*$"#)
@@ -51,6 +52,12 @@ enum EditEngine {
         let indent = l.text.substring(with: m.range(at: 1)), ticks = l.text.substring(with: m.range(at: 2))
         let inside = "\n" + indent
         return Edit(range: sel, insert: inside + "\n" + indent + ticks, selection: NSRange(location: sel.location + (inside as NSString).length, length: 0))
+    }
+
+    // Whether the first word behind a marker is being written.
+    static func opening(_ v: NSString, sel: NSRange) -> Bool {
+        let l = lineAt(v, sel.location)
+        return sel.length == 0 && openingRx.first(v.substring(with: NSRange(location: l.start, length: sel.location - l.start)) as NSString) != nil
     }
 
     static func enter(_ v: NSString, sel: NSRange) -> Edit {
