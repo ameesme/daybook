@@ -29,7 +29,7 @@ import (
 	"daybook/server/vault"
 )
 
-const version = "1.0.1"
+const version = "1.0.2"
 
 const usage = `daybook ` + version + ` - daily notes as plain files, synced
 
