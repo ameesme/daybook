@@ -79,6 +79,8 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["name this device"].waitForExistence(timeout: 5))
         sleep(1)
         app.textFields.firstMatch.typeText(" Test")
+        // Typing makes the simulator's keyboard drop and come back, and the button moves along with it.
+        sleep(2)
         shot("0d-name")
         app.buttons["pair"].tap()
         XCTAssertTrue(app.staticTexts["code please"].waitForExistence(timeout: 8), "a wrong code leads back to the code")
@@ -308,6 +310,7 @@ final class FlowTests: XCTestCase {
         XCTAssertFalse(app.buttons["indent more"].exists, "no indenting outside a list")
         note.typeText("\n- nested")
         XCTAssertTrue(app.buttons["indent more"].waitForExistence(timeout: 2))
+        sleep(2)
         app.buttons["indent more"].tap()
         XCTAssertTrue((note.value as? String ?? "").hasSuffix("\n\t- nested"), note.value as? String ?? "")
         app.buttons["indent less"].tap()
