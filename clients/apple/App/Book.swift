@@ -113,6 +113,15 @@ final class BookDrag {
         aim()
     }
 
+    // Another finger opens or closes a folder, except the one the held row sits in.
+    func tap(at y: CGFloat) {
+        guard up, let held, let row = row(at: y)?.1, row.path == nil, !row.fresh, !held.id.hasPrefix(row.id) else { return }
+        opened.removeAll { $0 == row.id }
+        rest(on: nil)
+        withAnimation(Motion.quick) { model.toggle(folder: row.id) }
+        feel(.select)
+    }
+
     private func aim() {
         guard up, start == nil, let held else { return }
         let under = row(at: y)?.1, itself = under?.id == held.id
@@ -418,6 +427,10 @@ private struct BookHold: UIViewRepresentable {
             hold.moved = { [weak self] in self?.follow() }
             hold.over = { [weak self] in DispatchQueue.main.async { self?.end(keeping: false) } }
             second.found = { [weak self] in (self?.page, nil) }
+            second.tapped = { [weak self] point in
+                guard let self else { return }
+                drag.tap(at: convert(point, from: nil).y)
+            }
             drag.feel = { [weak self] feel in
                 guard let self else { return }
                 let point = hold.location(in: self)

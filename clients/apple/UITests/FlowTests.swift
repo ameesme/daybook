@@ -301,7 +301,16 @@ final class FlowTests: XCTestCase {
         let row = app.buttons["zz 5"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 5))
         sleep(1)
-        let width = app.frame.width, height = app.frame.height, was = row.frame
+        let width = app.frame.width, height = app.frame.height, folder = app.buttons["trips"].firstMatch, inside = app.buttons["ferry times"].firstMatch
+        // XCTest lifts a second finger once as it lands, so one that then slides sideways makes a single tap.
+        for open in [true, false] {
+            let at = row.frame, tap = CGPoint(x: folder.frame.minX + 60, y: folder.frame.midY)
+            fingers([.rest(at: CGPoint(x: at.minX + 60, y: at.midY), for: 2.5), .drag(from: tap, to: CGPoint(x: tap.x + 80, y: tap.y), at: 1.3, taking: 0.3)])
+            sleep(1)
+            XCTAssertEqual(inside.exists, open, "a tap with another finger opens and closes a folder")
+            XCTAssertEqual(row.frame.minX, at.minX, "and the held note stays where it was")
+        }
+        let was = row.frame
         let up = Finger.drag(from: CGPoint(x: width * 0.7, y: height * 0.75), to: CGPoint(x: width * 0.7, y: height * 0.5), at: 1.2, taking: 0.3)
         fingers([.rest(at: CGPoint(x: was.minX + 60, y: was.midY), for: 3.5), up])
         sleep(1)

@@ -24,6 +24,7 @@ final class SecondFinger {
         var speed = CGPoint.zero
         var goal: CGFloat?
         var coasting = false
+        var strayed = false
     }
 
     private var drag: Drag?
@@ -31,6 +32,7 @@ final class SecondFinger {
     var found: () -> (page: UIScrollView?, days: UIScrollView?) = { (nil, nil) }
     var began: () -> Void = {}
     var turned: (Int) -> Void = { _ in }
+    var tapped: (CGPoint) -> Void = { _ in }
 
     var turning: Bool { drag?.axis == .across }
 
@@ -66,6 +68,8 @@ final class SecondFinger {
         if d.axis == nil {
             let x = point.x - d.start.x, y = point.y - d.start.y
             guard hypot(x, y) > 10 else { return }
+            drag?.strayed = true
+            d.strayed = true
             let across = abs(x) > abs(y)
             if across, d.days == nil { return }
             d.axis = across ? .across : .along
@@ -102,6 +106,7 @@ final class SecondFinger {
             drag = d
         default:
             drag = nil
+            if !d.strayed { tapped(d.start) }
         }
     }
 
