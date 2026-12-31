@@ -332,6 +332,18 @@ final class EditorCore {
         perform(EditEngine.moveLines(ns, lines: block, to: to), reveal: false)
     }
 
+    var takes: Bool { !styler.plain && !doc.binary && !(host?.composing ?? true) }
+
+    func landings(for block: String) -> [Int]? {
+        takes ? EditEngine.landings(Markdown.lines(value, asIs: false), placing: block) : nil
+    }
+
+    func place(_ block: String, at line: Int) -> Bool {
+        let was = value
+        perform(EditEngine.place(ns, block: block, at: line), reveal: false)
+        return value != was
+    }
+
     func tick(at index: Int) {
         guard index <= ns.length else { return }
         perform(EditEngine.toggleTodo(ns, line: EditEngine.lineAt(ns, index), sel: sel), reveal: false)
@@ -783,9 +795,13 @@ extension UIScrollView {
         var step: CGFloat = 0
         if y < first { step = -min(1, (first - y) / reach) * 12 }
         if y > last { step = min(1, (y - last) / reach) * 12 }
+        return slide(to: contentOffset.y + step)
+    }
+
+    func slide(to y: CGFloat) -> Bool {
         let least = -adjustedContentInset.top, most = max(least, contentSize.height - bounds.height + adjustedContentInset.bottom)
-        let next = min(max(contentOffset.y + step, least), most)
-        if abs(next - contentOffset.y) < 0.5 { return false }
+        let next = min(max(y, least), most)
+        if abs(next - contentOffset.y) < 0.2 { return false }
         contentOffset.y = next
         return true
     }
@@ -869,8 +885,6 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
         textDragInteraction?.isEnabled = false
         hold = HoldGesture(target: self, action: #selector(held(_:)))
         hold.ripe = { [weak self] in self?.ripen() }
-        hold.moved = { [weak self] in self?.follow() }
-        hold.over = { [weak self] in DispatchQueue.main.async { self?.put(down: false) } }
         hold.minimumPressDuration = 0.3
         hold.delegate = self
         addGestureRecognizer(hold)
@@ -888,6 +902,7 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
         set { selectedRange = newValue }
     }
 
+    override var canBecomeFirstResponder: Bool { Carry.current == nil && super.canBecomeFirstResponder }
     var hasFocus: Bool { isFirstResponder }
     var composing: Bool { markedTextRange != nil }
 
@@ -975,7 +990,10 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
 
     override func didMoveToWindow() {
         super.didMoveToWindow()
-        if window == nil { put(down: false) }
+        if let window {
+            _ = HeldTouch.on(window)
+            Carry.views.add(self)
+        }
         guard window != nil, core.doc.autofocus else { return }
         core.doc.autofocus = false
         DispatchQueue.main.async { [core] in core.focus() }
@@ -998,6 +1016,7 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
     }
 
     override func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        if Carry.current != nil, g !== hold { return false }
         if g === boxTap { return mark(at: g.location(in: self)) != nil }
         return super.gestureRecognizerShouldBegin(g)
     }
@@ -1016,33 +1035,17 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
 
     // MARK: holding a line to move it
 
-    private struct Lift {
-        static let margin: CGFloat = 4
-        var block: Range<Int>
-        var landings: [Int]
-        var to: Int
-        var text: String
-        var starts: [Int]
-        var grab: CGFloat
-        var snap: UIView
-        var veil: UIView
-        var bar: UIView
-        weak var outer: UIScrollView?
-    }
-
-    private var lift: Lift?
     private var hold: HoldGesture!
-    private var link: CADisplayLink?
 
-    private func starts() -> [Int] { marks.starts }
+    func starts() -> [Int] { marks.starts }
     private func line(at point: CGPoint, _ starts: [Int]) -> Int? { marks.line(at: point, starts, in: textContainer) }
-    private func edge(_ line: Int, _ starts: [Int]) -> CGFloat { marks.edge(line, starts, in: textContainer) }
-    private func frame(of lines: Range<Int>, _ starts: [Int]) -> CGRect { marks.frame(of: lines, starts, in: textContainer, width: bounds.width) }
+    func edge(_ line: Int, _ starts: [Int]) -> CGFloat { marks.edge(line, starts, in: textContainer) }
+    func frame(of lines: Range<Int>, _ starts: [Int]) -> CGRect { marks.frame(of: lines, starts, in: textContainer, width: bounds.width) }
 
     // While the keyboard is up a long press belongs to the cursor, except on the mark in front of an item.
     private func liftable(at point: CGPoint) -> Bool {
         let starts = starts()
-        guard lift == nil, let i = line(at: point, starts), core.liftable(line: i) != nil else { return false }
+        guard Carry.current == nil, let i = line(at: point, starts), core.liftable(line: i) != nil else { return false }
         if !isFirstResponder { return true }
         let s = storage.string as NSString
         var ends = 0
@@ -1056,18 +1059,13 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
     }
 
     @objc private func held(_ g: UILongPressGestureRecognizer) {
-        switch g.state {
-        case .began: pick(g)
-        case .changed: follow()
-        case .ended: put(down: true)
-        default: put(down: false)
-        }
+        if g.state == .began { pick(g) }
     }
 
     // Once a line is loose, every other gesture on this touch gives up.
     private func ripen() {
         pick(hold)
-        guard lift != nil else { return }
+        guard Carry.current != nil else { return }
         var view: UIView? = self
         while let v = view {
             for g in v.gestureRecognizers ?? [] where g !== hold && g.isEnabled && g.numberOfTouches > 0 && (v === self || v is UIScrollView) {
@@ -1079,92 +1077,10 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
     }
 
     private func pick(_ g: UILongPressGestureRecognizer) {
-        let starts = starts()
-        guard lift == nil, let window, let i = line(at: g.location(in: self), starts), let found = core.liftable(line: i) else { return }
-        let rect = frame(of: found.block, starts)
-        guard let picture = resizableSnapshotView(from: rect, afterScreenUpdates: false, withCapInsets: .zero) else { return }
-        let snap = UIView(frame: convert(rect.insetBy(dx: 0, dy: -Lift.margin), to: window))
-        snap.backgroundColor = Theme.bg
-        snap.layer.cornerRadius = Theme.s
-        snap.layer.borderWidth = Theme.edge
-        snap.layer.borderColor = Theme.fg.resolvedColor(with: traitCollection).cgColor
-        snap.clipsToBounds = true
-        picture.frame = snap.bounds.insetBy(dx: 0, dy: Lift.margin)
-        snap.addSubview(picture)
-        window.addSubview(snap)
-        let veil = UIView(frame: rect)
-        veil.backgroundColor = Theme.bg.withAlphaComponent(0.8)
-        veil.isUserInteractionEnabled = false
-        addSubview(veil)
-        let bar = UIView()
-        bar.backgroundColor = Theme.fg
-        bar.layer.cornerRadius = 1.5
-        bar.isHidden = true
-        bar.isUserInteractionEnabled = false
-        addSubview(bar)
-        var outer: UIView? = superview
-        while let o = outer, !(o is UIScrollView) { outer = o.superview }
-        lift = Lift(block: found.block, landings: found.landings, to: found.block.lowerBound, text: storage.string, starts: starts,
-                    grab: g.location(in: window).y - snap.center.y, snap: snap, veil: veil, bar: bar, outer: outer as? UIScrollView)
-        Haptics.lift(in: self, at: g.location(in: self))
-        UIView.animate(withDuration: 0.3, delay: 0, usingSpringWithDamping: 0.55, initialSpringVelocity: 0, options: [.allowUserInteraction]) {
-            snap.transform = CGAffineTransform(scaleX: 1.04, y: 1.04)
-        }
-        link = CADisplayLink(target: self, selector: #selector(drift))
-        link?.add(to: .main, forMode: .common)
+        let point = g.location(in: self)
+        guard let i = line(at: point, starts()), let found = core.liftable(line: i) else { return }
+        Carry.start(found.block, of: self, at: point)
     }
-
-    private func follow() {
-        guard var l = lift, let window else { return }
-        l.snap.center.y = hold.location(in: window).y - l.grab
-        let size = l.snap.bounds.size, center = l.snap.center
-        let held = window.convert(CGRect(x: center.x - size.width / 2, y: center.y - size.height / 2, width: size.width, height: size.height), to: self)
-        func far(_ i: Int) -> CGFloat { abs(edge(i, l.starts) - (i <= l.block.lowerBound ? held.minY : held.maxY)) }
-        let to = l.landings.min { far($0) < far($1) } ?? l.to
-        if to != l.to {
-            l.to = to
-            Haptics.select(in: self)
-        }
-        l.bar.isHidden = to == l.block.lowerBound || to == l.block.upperBound
-        l.bar.frame = CGRect(x: 0, y: min(max(0, edge(to, l.starts) - 1.5), bounds.height - 3), width: bounds.width, height: 3)
-        lift = l
-    }
-
-    @objc private func drift() {
-        guard let l = lift, let outer = l.outer else { return }
-        if outer.nudge(under: hold.location(in: outer).y) { follow() }
-    }
-
-    private func put(down: Bool) {
-        link?.invalidate()
-        link = nil
-        guard let l = lift else { return }
-        lift = nil
-        l.bar.removeFromSuperview()
-        guard let window else {
-            l.snap.removeFromSuperview()
-            l.veil.removeFromSuperview()
-            return
-        }
-        var lines = l.block
-        if down, l.text == storage.string, l.to < l.block.lowerBound || l.to > l.block.upperBound {
-            core.move(lines: l.block, to: l.to)
-            let first = l.to < l.block.lowerBound ? l.to : l.to - l.block.count
-            lines = first..<(first + l.block.count)
-            Haptics.tick(done: true, in: self, at: hold.location(in: self))
-        }
-        layoutIfNeeded()
-        let home = l.text == storage.string || lines != l.block ? convert(frame(of: lines, starts()).insetBy(dx: 0, dy: -Lift.margin), to: window) : l.snap.frame
-        UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
-            l.snap.transform = .identity
-            l.snap.frame = home
-            l.veil.alpha = 0
-        } completion: { _ in
-            l.veil.removeFromSuperview()
-            UIView.animate(withDuration: 0.12) { l.snap.alpha = 0 } completion: { _ in l.snap.removeFromSuperview() }
-        }
-    }
-
 
     func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
         core.willChange()
@@ -1192,24 +1108,33 @@ final class MarkdownTextView: UITextView, EditorHost, UITextViewDelegate, UIGest
         DispatchQueue.main.async { [core] in core.selectionChanged() }
         var outer: UIView? = superview
         while let o = outer, !(o is UIScrollView) { outer = o.superview }
-        guard pan == nil, let pan = (outer as? UIScrollView)?.panGestureRecognizer else { return }
-        pan.addTarget(self, action: #selector(pulled(_:)))
+        guard pan == nil, let outer else { return }
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(pulled(_:)))
+        pan.cancelsTouchesInView = false
+        pan.delegate = self
+        outer.addGestureRecognizer(pan)
         self.pan = pan
     }
 
     func textViewDidEndEditing(_ textView: UITextView) {
         core.focusChanged()
-        pan?.removeTarget(self, action: #selector(pulled(_:)))
+        if let pan { pan.view?.removeGestureRecognizer(pan) }
         pan = nil
     }
 
     private weak var pan: UIPanGestureRecognizer?
 
-    // A good pull down on the page while typing puts the keyboard away.
+    // Dragging the page any way while typing puts the keyboard away.
     @objc private func pulled(_ g: UIPanGestureRecognizer) {
-        guard isFirstResponder, g.state == .changed, lift == nil else { return }
+        guard isFirstResponder, g.state == .changed else { return }
         let moved = g.translation(in: g.view)
-        if moved.y > 80, moved.y > 2 * abs(moved.x) { resignFirstResponder() }
+        if hypot(moved.x, moved.y) > 40 { resignFirstResponder() }
+    }
+
+    // The page's own scrolling goes on beside it; moving the cursor or a selection does not count.
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer) -> Bool {
+        guard g === pan, let on = other.view else { return false }
+        return other is UIPanGestureRecognizer && !on.isDescendant(of: self)
     }
 
     override var keyCommands: [UIKeyCommand]? {

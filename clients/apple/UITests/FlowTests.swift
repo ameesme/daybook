@@ -294,6 +294,33 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    func testXAnotherFingerScrolls() {
+        app.launch()
+        XCTAssertTrue(app.buttons["book"].waitForExistence(timeout: 15))
+        if !app.buttons["kickstarter"].firstMatch.exists { app.buttons["book"].tap() }
+        let row = app.buttons["zz 5"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        sleep(1)
+        let width = app.frame.width, height = app.frame.height, was = row.frame
+        let up = Finger.drag(from: CGPoint(x: width * 0.7, y: height * 0.75), to: CGPoint(x: width * 0.7, y: height * 0.5), at: 1.2, taking: 0.3)
+        fingers([.rest(at: CGPoint(x: was.minX + 60, y: was.midY), for: 3.5), up])
+        sleep(1)
+        shot("8-book-scrolled")
+        XCTAssertLessThan(row.frame.minY, was.minY - 100, "the book scrolls under a held note")
+        app.swipeDown()
+        app.swipeDown()
+        app.buttons["series"].firstMatch.tap()
+        sleep(1)
+        let note = app.textViews.firstMatch
+        let top = note.frame
+        fingers([.rest(at: CGPoint(x: top.minX + 60, y: top.minY + 170), for: 3.5), up])
+        sleep(1)
+        shot("8b-note-scrolled")
+        let lines = (note.value as? String ?? "").components(separatedBy: "\n").filter { $0.hasPrefix("- show") }
+        XCTAssertGreaterThan(lines.firstIndex(of: "- show number 3") ?? 0, 7, "the note scrolls under a held item")
+        XCTAssertEqual(lines.count, 40)
+    }
+
     func testXLongNotesReachTheirEnd() {
         app.launch()
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 15))
@@ -331,7 +358,8 @@ final class FlowTests: XCTestCase {
         }
         sleep(2)
         shot("11c-long-end")
-        XCTAssertLessThan(note.frame.maxY, bar.frame.minY - 100, "the end of a long note comes up over the keyboard")
+        XCTAssertFalse(keys.exists, "dragging puts the keyboard away")
+        XCTAssertLessThan(note.frame.maxY, app.buttons["find"].firstMatch.frame.minY, "and the end of a long note stays reachable")
     }
 
     func testYTypingAtTheEndOfALongNote() {
@@ -343,7 +371,7 @@ final class FlowTests: XCTestCase {
         guard app.buttons["longreal"].firstMatch.exists else { return }
         app.buttons["longreal"].firstMatch.tap()
         sleep(1)
-        let note = app.textViews.firstMatch, bar = app.buttons["hide keyboard"]
+        let note = app.textViews.firstMatch, keys = app.keyboards.firstMatch
         let width = app.windows.firstMatch.frame.width
         func up() {
             let from = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: width / 2, dy: 400))
@@ -360,7 +388,8 @@ final class FlowTests: XCTestCase {
         shot("12c-end-held")
         sleep(2)
         shot("12d-end-released")
-        XCTAssertLessThan(note.frame.maxY, bar.frame.minY - 100, "the end of a long note stays reachable once the keyboard is up")
+        XCTAssertFalse(keys.exists, "dragging puts the keyboard away")
+        XCTAssertLessThan(note.frame.maxY, app.buttons["find"].firstMatch.frame.minY, "and the end of a long note stays reachable")
     }
 
     func testZUndoGoesOnThroughSavedVersions() {

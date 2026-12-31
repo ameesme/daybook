@@ -855,7 +855,7 @@ private struct DayPager: View {
         let at = place ?? 0
         if anchor.adding(days: at) == next { return }
         if let step = [-1, 1].first(where: { anchor.adding(days: at + $0) == next }), abs(at + step) < DayPager.reach {
-            withAnimation(still ? nil : Motion.quick) { place = at + step }
+            withAnimation(still || seen == at + step ? nil : Motion.quick) { place = at + step }
         } else {
             anchor = next
             place = 0

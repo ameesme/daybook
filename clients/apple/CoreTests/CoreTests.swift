@@ -240,6 +240,24 @@ final class SyncTests: XCTestCase {
         try Disk.writeAtomic(dir.appendingPathComponent(path), Data(text.utf8))
     }
 
+    func testMovingAnItemToAnotherNote() {
+        let from = "# plans\n- a\n  - b\n    - c\n- d\n"
+        XCTAssertEqual(EditEngine.lifted(from, lines: 2..<4), "- b\n  - c", "an item that was under another starts at the edge")
+        XCTAssertEqual(EditEngine.cut(from as NSString, lines: 2..<4).map { EditEngine.apply($0, to: from as NSString) }, "# plans\n- a\n- d\n")
+        for (text, block, left) in [("a\nb", 1..<2, "a"), ("a\nb", 0..<1, "b"), ("a", 0..<1, ""), ("a\n", 0..<1, "")] {
+            XCTAssertEqual(EditEngine.cut(text as NSString, lines: block).map { EditEngine.apply($0, to: text as NSString) }, left, text)
+        }
+        func placed(_ text: String, _ at: Int) -> String? { EditEngine.place(text as NSString, block: "- x\n  - y", at: at).map { EditEngine.apply($0, to: text as NSString) } }
+        XCTAssertEqual(placed("", 0), "- x\n  - y")
+        XCTAssertEqual(placed("a\nb", 1), "a\n- x\n  - y\nb")
+        XCTAssertEqual(placed("a\nb", 2), "a\nb\n- x\n  - y")
+        XCTAssertEqual(placed("a\nb\n", 2), "a\nb\n- x\n  - y\n")
+        func spots(_ text: String, _ block: String) -> [Int] { EditEngine.landings(Markdown.lines(text, asIs: false), placing: block) }
+        XCTAssertEqual(spots("", "- x"), [0])
+        XCTAssertEqual(spots("- a\n  - b\n- c\n", "- x"), [0, 2, 3])
+        XCTAssertEqual(spots("- a\n# h\nb", "## x"), [1, 3])
+    }
+
     func testMovingBlocks() {
         let text = "# plans\n\n- [ ] one\n\t- under one\n- [ ] two\n- three\n\n## later\nsome day\n\n# other\nx\n"
         let lines = Markdown.lines(text, asIs: false)

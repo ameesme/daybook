@@ -226,6 +226,36 @@ enum EditEngine {
         return Edit(range: NSRange(location: start, length: size(all[lo..<hi]) - 1), insert: ((up ? moved + rest : rest + moved)).joined(separator: "\n"), selection: NSRange(location: at, length: 0))
     }
 
+    // The lines as they stand on their own: an item that was indented under another starts at the edge.
+    static func lifted(_ v: String, lines block: Range<Int>) -> String {
+        let taken = v.components(separatedBy: "\n")[block]
+        let lead = taken.first.map { String($0.prefix { $0 == " " || $0 == "\t" }) } ?? ""
+        return taken.map { $0.hasPrefix(lead) ? String($0.dropFirst(lead.count)) : $0 }.joined(separator: "\n")
+    }
+
+    static func landings(_ lines: [Markdown.Line], placing block: String) -> [Int] {
+        if lines.count == 1, lines[0].text.isEmpty { return [0] }
+        let end = ending(lines), heading = Markdown.lines(block, asIs: false).first.flatMap(level) != nil
+        return (0...end).filter { $0 == end || (!lines[$0].inCode && (heading ? level(lines[$0]) != nil : depth(lines[$0].text) == 0)) }
+    }
+
+    static func place(_ v: NSString, block: String, at line: Int) -> Edit? {
+        let all = (v as String).components(separatedBy: "\n")
+        guard line >= 0, line <= all.count else { return nil }
+        let start = min(all[..<line].reduce(0) { $0 + ($1 as NSString).length + 1 }, v.length)
+        let insert = v.length == 0 ? block : line == all.count ? "\n" + block : block + "\n"
+        return Edit(range: NSRange(location: start, length: 0), insert: insert, selection: NSRange(location: start, length: 0))
+    }
+
+    static func cut(_ v: NSString, lines block: Range<Int>) -> Edit? {
+        let all = (v as String).components(separatedBy: "\n")
+        guard !block.isEmpty, block.lowerBound >= 0, block.upperBound <= all.count else { return nil }
+        var start = all[..<block.lowerBound].reduce(0) { $0 + ($1 as NSString).length + 1 }
+        let end = min(all[..<block.upperBound].reduce(0) { $0 + ($1 as NSString).length + 1 }, v.length)
+        if block.upperBound == all.count, start > 0 { start -= 1 }
+        return Edit(range: NSRange(location: start, length: end - start), insert: "", selection: NSRange(location: start, length: 0))
+    }
+
     static func apply(_ e: Edit, to v: NSString) -> String {
         v.replacingCharacters(in: e.range, with: e.insert)
     }

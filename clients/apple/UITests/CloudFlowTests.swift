@@ -122,4 +122,60 @@ final class CloudFlowTests: XCTestCase {
         shot("7-review")
         XCTAssertTrue(here.exists || above.exists)
     }
+
+    // Goes on with the notes test C left behind.
+    func testEAnItemToAnotherDay() {
+        app.launchEnvironment["DAYBOOK_CLOUD"] = "memory"
+        app.launch()
+        if app.buttons["get started"].waitForExistence(timeout: 5) {
+            app.terminate()
+            pickICloud()
+            app.buttons["open today"].tap()
+        }
+        let note = app.textViews.firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        sleep(1)
+        note.tap()
+        note.typeText("\n\nzebra")
+        app.buttons["hide keyboard"].tap()
+        sleep(2)
+        let text = note.value as? String ?? "", frame = note.frame, width = app.frame.width, low = app.frame.height * 0.7
+        XCTAssertTrue(text.lowercased().hasSuffix("zebra"), text)
+        let grip = CGPoint(x: frame.minX + 20, y: frame.maxY - 12)
+        func page() -> String { app.textViews.allElementsBoundByIndex.first { $0.frame.midX > 0 && $0.frame.midX < width }?.value as? String ?? "none" }
+
+        // XCTest can mix up its fingers for one of the swipes, so this asks for days on, not for how many.
+func flick(_ at: Double) -> Finger { .drag(from: CGPoint(x: width * 0.9, y: low), to: CGPoint(x: width * 0.3, y: low), at: at, taking: 0.1) }
+        fingers([.rest(at: grip, for: 5.5), flick(1), flick(2.2), flick(3.4)])
+        sleep(1)
+        shot("9-days-on")
+        XCTAssertEqual(page().lowercased(), "zebra", "the item landed on another day")
+        XCTAssertFalse(app.keyboards.firstMatch.exists)
+        var back = 0
+        while back < 4, !page().contains("written with") {
+            app.swipeRight()
+            sleep(1)
+            back += 1
+        }
+        shot("9b-back")
+        XCTAssertGreaterThan(back, 1, "further on than the days that stay drawn")
+        XCTAssertLessThanOrEqual(back, 3, "a flick turns one day, not two")
+        XCTAssertEqual(page().lowercased().components(separatedBy: "zebra").count, text.lowercased().components(separatedBy: "zebra").count - 1, "and left the day it came from")
+    }
+
+    func testFDraggingPutsTheKeyboardAway() {
+        app.launchEnvironment["DAYBOOK_CLOUD"] = "memory"
+        app.launch()
+        let note = app.textViews.firstMatch
+        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        let day = app.staticTexts["today"].firstMatch, middle = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+        for (x, y) in [(-120, 0), (120, 0), (0, -120), (0, 120)] {
+            note.tap()
+            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+            sleep(1)
+            middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: x, dy: y)))
+            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "dragging \(x), \(y)")
+            XCTAssertTrue(day.exists && day.frame.minX > 0 && day.frame.minX < app.frame.width, "and the day stays")
+        }
+    }
 }

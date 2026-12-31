@@ -136,6 +136,17 @@ final class Doc: Identifiable {
         editor?.sync()
     }
 
+    // An open note keeps its own undo; one that is out of view only gets the new text.
+    func cut(lines: Range<Int>) {
+        guard let edit = EditEngine.cut(text as NSString, lines: lines) else { return }
+        if let editor, editor.host != nil {
+            editor.perform(edit, reveal: false)
+        } else {
+            replace(EditEngine.apply(edit, to: text as NSString))
+        }
+        save()
+    }
+
     func save() {
         saving?.cancel()
         guard dirty, !binary, let url else { return }

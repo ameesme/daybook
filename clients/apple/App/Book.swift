@@ -401,8 +401,9 @@ private struct BookHold: UIViewRepresentable {
     func makeUIView(context: Context) -> Pad { Pad(drag: drag) }
     func updateUIView(_ view: Pad, context: Context) {}
 
-    final class Pad: UIView, UIGestureRecognizerDelegate {
+    final class Pad: UIView, UIGestureRecognizerDelegate, Holding {
         private let drag: BookDrag
+        let second = SecondFinger()
         private var hold: HoldGesture!
         private weak var page: UIScrollView?
         private var link: CADisplayLink?
@@ -416,6 +417,7 @@ private struct BookHold: UIViewRepresentable {
             hold.ripe = { [weak self] in self?.ripen() }
             hold.moved = { [weak self] in self?.follow() }
             hold.over = { [weak self] in DispatchQueue.main.async { self?.end(keeping: false) } }
+            second.found = { [weak self] in (self?.page, nil) }
             drag.feel = { [weak self] feel in
                 guard let self else { return }
                 let point = hold.location(in: self)
@@ -434,7 +436,8 @@ private struct BookHold: UIViewRepresentable {
             super.didMoveToWindow()
             page?.removeGestureRecognizer(hold)
             page = nil
-            guard window != nil else { return end(keeping: false) }
+            guard let window else { return end(keeping: false) }
+            _ = HeldTouch.on(window)
             var view = superview
             while let v = view, !(v is UIScrollView) { view = v.superview }
             page = view as? UIScrollView
@@ -443,7 +446,7 @@ private struct BookHold: UIViewRepresentable {
 
         func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             let point = touch.location(in: self)
-            guard bounds.contains(point), drag.canLift(at: point.y) else { return false }
+            guard link == nil, bounds.contains(point), drag.canLift(at: point.y) else { return false }
             Haptics.readyLift(in: self)
             return true
         }
@@ -454,18 +457,19 @@ private struct BookHold: UIViewRepresentable {
         private func ripen() {
             drag.lift(at: hold.location(in: self).y)
             guard drag.up, link == nil else { return }
-            if let pan = page?.panGestureRecognizer {
-                pan.isEnabled = false
-                pan.isEnabled = true
-            }
+            if let window { _ = HeldTouch.on(window).grip(at: hold.location(in: window), for: self) }
             link = CADisplayLink(target: self, selector: #selector(drift))
             link?.add(to: .main, forMode: .common)
         }
 
-        private func follow() { drag.carry(to: hold.location(in: self).y) }
+        // The hold itself says when it ends.
+        func release(dropping: Bool) {}
+
+        func follow() { drag.carry(to: hold.location(in: self).y) }
 
         @objc private func drift() {
-            guard let page, page.nudge(under: hold.location(in: page).y) else { return }
+            second.step((link?.targetTimestamp ?? 0) - (link?.timestamp ?? 0))
+            if let page, second.mayNudge(at: hold.location(in: nil).y) { _ = page.nudge(under: hold.location(in: page).y) }
             follow()
         }
 
@@ -481,6 +485,7 @@ private struct BookHold: UIViewRepresentable {
         private func end(keeping: Bool) {
             link?.invalidate()
             link = nil
+            second.stop()
             drag.drop(keeping: keeping)
         }
     }

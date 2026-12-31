@@ -14,6 +14,7 @@ printf -- '- 09:12 summarised 14 mails\n- [ ] check the inbox\n' > "$dir/hermes.
 printf '# kickstarter\n\nnotes about the campaign\n' > "$work/notes/book/kickstarter.md"
 { printf '# series\n\n'; i=1; while [ $i -le 40 ]; do printf -- '- show number %s\n  - a remark about it\n' $i; i=$((i+1)); done; } > "$work/notes/book/series.md"
 { printf '# middling\n'; i=1; while [ $i -le 11 ]; do printf -- '- show number %s\n  - a remark about it\n' $i; i=$((i+1)); done; } > "$work/notes/book/middling.md"
+i=1; while [ $i -le 25 ]; do printf '# zz %s\n' $i > "$work/notes/book/zz $i.md"; i=$((i+1)); done
 if [ -n "$EXTRA_NOTE" ]; then cp "$EXTRA_NOTE" "$work/notes/book/longreal.md"; fi
 "$bin" serve --dir "$work/notes" --listen 127.0.0.1:8760 > "$work/server.log" 2>&1 &
 server=$!
