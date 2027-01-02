@@ -166,6 +166,7 @@ daybook verify                                  # log, versions and signatures a
 | `clients/apple/` | the Mac, iPhone and iPad app, in Swift |
 | `clients/cli/` | what `daybook sync` runs on |
 | `homeassistant/` | the Home Assistant app |
+| `design/` | the design file, made in OpenPencil |
 
 [SPEC.md](docs/SPEC.md) describes the file format and the protocol, which is
 all a new client needs to know.
